@@ -8,7 +8,7 @@ export type Cost = Partial<Record<Res, number>>;
 export type UnitClass =
   | 'infantry' | 'archer' | 'cavalry' | 'cavarcher' | 'spear' | 'skirm' | 'siege' | 'ram'
   | 'ship' | 'villager' | 'monk' | 'camel' | 'gunpowder' | 'animal' | 'building'
-  | 'stonedef' | 'wall' | 'unique' | 'trade';
+  | 'stonedef' | 'wall' | 'unique' | 'trade' | 'train';
 
 export type ProjKind = 'arrow' | 'bolt' | 'stone' | 'bullet' | 'axe' | 'fire' | 'cannon';
 
@@ -17,6 +17,7 @@ export type UnitKey =
   | 'fishing_ship'
   | 'transport_ship'
   | 'trade_cog'
+  | 'trade_cart'
   | 'militia'
   | 'man_at_arms'
   | 'long_swordsman'
@@ -65,6 +66,17 @@ export type UnitKey =
   | 'mameluke'
   | 'war_elephant'
   | 'chu_ko_nu'
+  | 'musketeer'
+  | 'cuirassier'
+  | 'field_cannon'
+  | 'frigate'
+  | 'rifleman'
+  | 'dragoon'
+  | 'gatling_gun'
+  | 'howitzer'
+  | 'ironclad_ship'
+  | 'steam_ferry'
+  | 'train'
   | 'sheep'
   | 'deer'
   | 'boar'
@@ -93,6 +105,10 @@ export type BuildingKey =
   | 'university'
   | 'siege_workshop'
   | 'castle'
+  | 'bank'
+  | 'factory'
+  | 'train_station'
+  | 'rail_track'
   | 'wonder';
 
 export interface UnitDef {
@@ -144,8 +160,10 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   // ---- Economy ----
   villager: U({ name: 'Villager', desc: 'Gathers resources, builds and repairs.', cls: ['villager'], hp: 25, speed: 0.8, atk: 3, armor: [0, 0], cost: { food: 50 }, time: 25, at: 'town_center', age: 1, radius: 0.2 }),
   fishing_ship: U({ name: 'Fishing Ship', desc: 'Catches fish and returns it to a Dock.', cls: ['ship'], hp: 60, speed: 1.26, atk: 0, armor: [0, 4], cost: { wood: 75 }, time: 40, at: 'dock', age: 1, naval: true, radius: 0.5, los: 5 }),
-  transport_ship: U({ name: 'Transport Ship', desc: 'Carries up to 5 land units across water.', cls: ['ship'], hp: 100, speed: 1.45, atk: 0, armor: [4, 8], cost: { wood: 125 }, time: 46, at: 'dock', age: 1, naval: true, radius: 0.6, cargo: 5, los: 5 }),
-  trade_cog: U({ name: 'Trade Cog', desc: 'Not available in single player.', cls: ['ship', 'trade'], hp: 80, speed: 1.3, atk: 0, armor: [0, 6], cost: { wood: 100, gold: 50 }, time: 36, at: null, age: 2, naval: true, radius: 0.5 }),
+  transport_ship: U({ name: 'Transport Ship', desc: 'Carries up to 5 land units across water.', cls: ['ship'], hp: 100, speed: 1.45, atk: 0, armor: [4, 8], cost: { wood: 125 }, time: 46, at: 'dock', age: 1, line: 'transport', naval: true, radius: 0.6, cargo: 5, los: 5 }),
+  trade_cog: U({ name: 'Trade Cog', desc: 'Carries up to 200 resources between your Dock and an ally\'s Dock. Enemies who sink it get the cargo. Select warships and tap it: they escort it.', cls: ['ship', 'trade'], hp: 100, speed: 1.3, atk: 0, armor: [0, 6], cost: { wood: 100, gold: 50 }, time: 36, at: 'dock', age: 2, naval: true, radius: 0.5 }),
+
+  trade_cart: U({ name: 'Trader', desc: 'Travelling merchant. Carries up to 200 resources between you and an ally. Overseas, a ship takes it from your Dock to an allied Dock. Enemies who catch it get the cargo. Select riders and tap it: they escort it.', cls: ['trade'], hp: 100, speed: 1.1, atk: 0, armor: [0, 1], cost: { wood: 100, gold: 50 }, time: 36, at: 'market', age: 2, radius: 0.36, los: 5 }),
 
   // ---- Infantry ----
   militia: U({ name: 'Militia', desc: 'Basic swordsman.', cls: ['infantry'], hp: 40, speed: 0.9, atk: 4, armor: [0, 1], cost: { food: 60, gold: 20 }, time: 21, at: 'barracks', age: 1, line: 'sword' }),
@@ -184,7 +202,7 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   onager: U({ name: 'Onager', desc: 'Upgraded mangonel.', cls: ['siege'], hp: 60, speed: 0.6, atk: 50, bonus: { building: 45, ship: 12 }, armor: [0, 7], range: 8, minRange: 3, reload: 6, proj: 'stone', splash: 1.2, cost: { wood: 160, gold: 135 }, time: 46, at: 'siege_workshop', age: 4, line: 'mangonel', radius: 0.45, los: 10 }),
   scorpion: U({ name: 'Scorpion', desc: 'Fires heavy bolts that pierce lines.', cls: ['siege'], hp: 40, speed: 0.65, atk: 12, atkType: 'p', bonus: { building: 0 }, armor: [0, 7], range: 7, minRange: 2, reload: 3.6, proj: 'bolt', splash: 0.4, cost: { wood: 75, gold: 75 }, time: 30, at: 'siege_workshop', age: 3, line: 'scorpion', radius: 0.4, los: 9 }),
   heavy_scorpion: U({ name: 'Heavy Scorpion', desc: 'Upgraded scorpion.', cls: ['siege'], hp: 50, speed: 0.65, atk: 16, atkType: 'p', armor: [0, 7], range: 7, minRange: 2, reload: 3.6, proj: 'bolt', splash: 0.5, cost: { wood: 75, gold: 75 }, time: 30, at: 'siege_workshop', age: 4, line: 'scorpion', radius: 0.4, los: 9 }),
-  bombard_cannon: U({ name: 'Bombard Cannon', desc: 'Long-range gunpowder siege.', cls: ['siege', 'gunpowder'], hp: 80, speed: 0.7, atk: 40, bonus: { building: 200, ship: 40, siege: 20 }, armor: [2, 5], range: 12, minRange: 5, reload: 6.5, proj: 'cannon', splash: 0.5, cost: { wood: 225, gold: 225 }, time: 56, at: 'siege_workshop', age: 4, radius: 0.45, los: 14 }),
+  bombard_cannon: U({ name: 'Bombard Cannon', desc: 'Long-range gunpowder siege.', cls: ['siege', 'gunpowder'], hp: 80, speed: 0.7, atk: 40, bonus: { building: 200, ship: 40, siege: 20 }, armor: [2, 5], range: 12, minRange: 5, reload: 6.5, proj: 'cannon', splash: 0.5, cost: { wood: 225, gold: 225 }, time: 56, at: 'siege_workshop', age: 4, line: 'cannon', radius: 0.45, los: 14 }),
   trebuchet: U({ name: 'Trebuchet', desc: 'Huge range. Must unpack to fire.', cls: ['siege'], hp: 150, speed: 0.8, atk: 200, bonus: { building: 250, ship: 40 }, armor: [2, 150], range: 16, minRange: 4, reload: 10, proj: 'stone', splash: 0.5, setup: 4, cost: { wood: 200, gold: 200 }, time: 50, at: 'castle', age: 4, radius: 0.55, los: 18 }),
 
   // ---- Monk ----
@@ -209,6 +227,20 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   war_elephant: U({ name: 'War Elephant', desc: 'Persians unique: slow, colossal beast.', cls: ['cavalry', 'unique'], hp: 450, speed: 0.6, atk: 15, bonus: { building: 7 }, armor: [1, 2], splash: 0.6, cost: { food: 200, gold: 75 }, time: 25, at: 'castle', age: 3, civ: 'persians', los: 4, radius: 0.5, pop: 1 }),
   chu_ko_nu: U({ name: 'Chu Ko Nu', desc: 'Chinese unique: rapid-fire crossbow.', cls: ['archer', 'unique'], hp: 45, speed: 0.96, atk: 8, atkType: 'p', armor: [0, 0], range: 4, reload: 1.5, proj: 'bolt', cost: { wood: 40, gold: 35 }, time: 16, at: 'castle', age: 3, civ: 'chinese', los: 6 }),
 
+  // ---- Renaissance (age 5) ----
+  musketeer: U({ name: 'Musketeer', desc: 'Renaissance infantry with a musket. Strong against cavalry.', cls: ['infantry', 'gunpowder'], hp: 60, speed: 0.95, atk: 15, atkType: 'p', bonus: { cavalry: 8, camel: 6 }, armor: [1, 2], range: 6, proj: 'bullet', reload: 3, cost: { food: 70, gold: 50 }, time: 28, at: 'barracks', age: 5, line: 'musket', los: 7 }),
+  cuirassier: U({ name: 'Cuirassier', desc: 'Renaissance heavy cavalry in a steel cuirass.', cls: ['cavalry'], hp: 150, speed: 1.45, atk: 14, armor: [3, 4], cost: { food: 80, gold: 90 }, time: 30, at: 'stable', age: 5, los: 5, radius: 0.34 }),
+  field_cannon: U({ name: 'Field Cannon', desc: 'Light Renaissance cannon. Blasts infantry and archers.', cls: ['siege', 'gunpowder'], hp: 90, speed: 0.85, atk: 25, bonus: { infantry: 12, archer: 8, building: 40 }, armor: [1, 6], range: 9, minRange: 2, reload: 5, proj: 'cannon', splash: 0.8, cost: { wood: 150, gold: 150 }, time: 40, at: 'siege_workshop', age: 5, los: 9, radius: 0.32 }),
+  frigate: U({ name: 'Frigate', desc: 'Renaissance warship with rows of cannons.', cls: ['ship', 'gunpowder'], hp: 260, speed: 1.5, atk: 22, atkType: 'p', bonus: { ship: 18, building: 40 }, armor: [2, 8], range: 8, reload: 4, proj: 'cannon', splash: 0.4, cost: { wood: 180, gold: 80 }, time: 50, at: 'dock', age: 5, naval: true, radius: 0.6, los: 8 }),
+  // ---- Industrial Age ----
+  rifleman: U({ name: 'Rifleman', desc: 'Industrial infantry with a breech-loading rifle. Shoots farther and faster than a Musketeer.', cls: ['infantry', 'gunpowder'], hp: 70, speed: 0.95, atk: 17, atkType: 'p', bonus: { cavalry: 8, camel: 6 }, armor: [1, 2], range: 7, proj: 'bullet', reload: 2.5, cost: { food: 75, gold: 55 }, time: 28, at: 'barracks', age: 6, line: 'musket' }),
+  dragoon: U({ name: 'Dragoon', desc: 'Rider with a carbine. Hunts siege weapons and Gatling Guns.', cls: ['cavalry', 'gunpowder'], hp: 130, speed: 1.5, atk: 14, atkType: 'p', bonus: { siege: 14 }, armor: [1, 3], range: 4, proj: 'bullet', reload: 2.5, cost: { food: 90, gold: 90 }, time: 30, at: 'stable', age: 6, los: 6, radius: 0.34 }),
+  gatling_gun: U({ name: 'Gatling Gun', desc: 'Rapid fire that mows down infantry. Helpless against heavy cavalry.', cls: ['siege', 'gunpowder'], hp: 110, speed: 0.75, atk: 12, atkType: 'p', bonus: { infantry: 5 }, armor: [1, 5], range: 7, proj: 'bullet', reload: 0.6, cost: { wood: 150, gold: 175 }, time: 45, at: 'siege_workshop', age: 6, radius: 0.45, los: 8 }),
+  howitzer: U({ name: 'Howitzer', desc: 'Very long-range gun with explosive shells. Outranges every fortress.', cls: ['siege', 'gunpowder'], hp: 100, speed: 0.7, atk: 50, bonus: { building: 260, ship: 50, siege: 30 }, armor: [2, 6], range: 14, minRange: 5, reload: 6.5, proj: 'cannon', splash: 0.8, cost: { wood: 225, gold: 250 }, time: 56, at: 'siege_workshop', age: 6, line: 'cannon', radius: 0.45, los: 9 }),
+  ironclad_ship: U({ name: 'Ironclad', desc: 'Steam warship with iron plates and gun turrets. Arrows bounce off.', cls: ['ship', 'gunpowder'], hp: 380, speed: 1.25, atk: 34, atkType: 'p', bonus: { ship: 20, building: 60 }, armor: [5, 14], range: 8, reload: 4.5, proj: 'cannon', splash: 0.4, cost: { wood: 200, gold: 180 }, time: 60, at: 'dock', age: 6, naval: true, radius: 0.65, los: 8 }),
+  steam_ferry: U({ name: 'Steam Ferry', desc: 'Carries up to 300 land units across water. If it sinks, everyone aboard is lost: send warships along.', cls: ['ship'], hp: 1200, speed: 1.3, atk: 0, armor: [6, 14], cost: { wood: 300, gold: 150 }, time: 70, at: 'dock', age: 6, line: 'transport', naval: true, radius: 1.1, cargo: 300, los: 6 }),
+  train: U({ name: 'Train', desc: 'Runs between two Train Stations. Its crew lays missing track on the way. If it is destroyed, everyone gets off.', cls: ['train'], hp: 700, speed: 5, atk: 0, armor: [3, 10], cost: {}, time: 0, pop: 0, at: null, age: 6, radius: 0.5, cargo: 20, los: 5 }),
+
   // ---- Wildlife (Gaia) ----
   sheep: U({ name: 'Sheep', desc: 'Herdable. Bring near your Town Center.', cls: ['animal'], hp: 7, speed: 0.7, atk: 0, armor: [0, 0], cost: {}, time: 0, at: null, age: 1, food: 100, radius: 0.22 }),
   deer: U({ name: 'Deer', desc: 'Huntable. Runs from danger.', cls: ['animal'], hp: 5, speed: 1.1, atk: 0, armor: [0, 0], cost: {}, time: 0, at: null, age: 1, food: 140, flee: true, radius: 0.25 }),
@@ -230,12 +262,33 @@ export const LINES: Record<string, UnitKey[]> = {
   skirm: ['skirmisher', 'elite_skirmisher'],
   ca: ['cavalry_archer', 'heavy_cavalry_archer'],
   scout: ['scout_cavalry', 'light_cavalry', 'hussar'],
+  transport: ['transport_ship', 'steam_ferry'],
   knight: ['knight', 'cavalier', 'paladin'],
   camel: ['camel_rider', 'heavy_camel_rider'],
   ram: ['battering_ram', 'capped_ram'],
   mangonel: ['mangonel', 'onager'],
   scorpion: ['scorpion', 'heavy_scorpion'],
   galley: ['galley', 'war_galley', 'galleon'],
+  musket: ['musketeer', 'rifleman'],
+  cannon: ['bombard_cannon', 'howitzer'],
+};
+
+/** Trade between allies and plunder (multiplayer only). */
+export const TRADE = {
+  /** resources per trip */
+  cap: 200,
+  /** a trader never takes the last of a resource, neither from its owner nor from the ally */
+  reserve: 100,
+  /** not worth a trip below this */
+  min: 20,
+  /** seconds at each stop, so that neighbours can't swap whole stocks in a moment */
+  loading: 3,
+  /** part of the stock that goes to whoever destroys an enemy Town Center */
+  tcLoot: 0.25,
+  /** guards attack enemies this close to their trader, and chase them 3 tiles further */
+  guard: 7,
+  /** guards this close to the trader take the blows for it */
+  shield: 4,
 };
 
 // ---------------------------------------------------------------------------
@@ -287,23 +340,27 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   lumber_camp: B({ name: 'Lumber Camp', desc: 'Drop-off for wood. Woodcutting upgrades.', size: 2, hp: 600, cost: { wood: 100 }, time: 35, age: 1, drop: ['wood'], ageUp: true, los: 6, menu: 'eco' }),
   mining_camp: B({ name: 'Mining Camp', desc: 'Drop-off for gold and stone. Mining upgrades.', size: 2, hp: 600, cost: { wood: 100 }, time: 35, age: 1, drop: ['gold', 'stone'], ageUp: true, los: 6, menu: 'eco' }),
   farm: B({ name: 'Farm', desc: 'Renewable food. Needs a Mill.', size: 3, hp: 480, armor: [0, 0], cost: { wood: 60 }, time: 15, age: 1, req: 'mill', passable: true, los: 1, menu: 'eco' }),
-  dock: B({ name: 'Dock', desc: 'Built on water. Trains ships, receives fish.', size: 3, hp: 1800, cost: { wood: 150 }, time: 35, age: 1, trains: ['fishing_ship', 'transport_ship', 'galley', 'fire_galley', 'cannon_galleon'], drop: ['food'], water: true, ageUp: true, los: 6, menu: 'eco' }),
-  barracks: B({ name: 'Barracks', desc: 'Trains infantry.', size: 3, hp: 1200, cost: { wood: 175 }, time: 50, age: 1, trains: ['militia', 'spearman'], ageUp: true, menu: 'mil' }),
+  dock: B({ name: 'Dock', desc: 'Built on water. Trains ships, receives fish.', size: 3, hp: 1800, cost: { wood: 150 }, time: 35, age: 1, trains: ['fishing_ship', 'transport_ship', 'galley', 'fire_galley', 'cannon_galleon', 'frigate', 'ironclad_ship'], drop: ['food'], water: true, ageUp: true, los: 6, menu: 'eco' }),
+  barracks: B({ name: 'Barracks', desc: 'Trains infantry.', size: 3, hp: 1200, cost: { wood: 175 }, time: 50, age: 1, trains: ['militia', 'spearman', 'musketeer'], ageUp: true, menu: 'mil' }),
   palisade_wall: B({ name: 'Palisade Wall', desc: 'Cheap wooden wall. Drag to build a line.', size: 1, hp: 250, armor: [2, 5], cost: { wood: 3 }, time: 5, age: 1, wall: true, los: 2, menu: 'mil' }),
   palisade_gate: B({ name: 'Palisade Gate', desc: 'Lets your units through.', size: 1, hp: 400, armor: [2, 5], cost: { wood: 30 }, time: 20, age: 1, gate: true, los: 2, menu: 'mil' }),
   outpost: B({ name: 'Outpost', desc: 'Cheap lookout with a long line of sight.', size: 1, hp: 500, armor: [0, 0], cost: { wood: 25, stone: 10 }, time: 15, age: 1, los: 10, menu: 'mil' }),
-  stone_wall: B({ name: 'Stone Wall', desc: 'Strong wall. Drag to build a line.', size: 1, hp: 1800, armor: [8, 10], cost: { stone: 5 }, time: 8, age: 2, wall: true, stoneDef: true, los: 2, menu: 'mil' }),
+  stone_wall: B({ name: 'Stone Wall', desc: 'Strong wall. Drag to build a line. Archers can stand on it.', size: 1, hp: 1800, armor: [8, 10], cost: { stone: 5 }, time: 8, age: 2, wall: true, stoneDef: true, garrison: 1, los: 2, menu: 'mil' }),
   gate: B({ name: 'Gate', desc: 'Stone gate. Lets your units through.', size: 1, hp: 2750, armor: [6, 6], cost: { stone: 30 }, time: 70, age: 2, gate: true, stoneDef: true, los: 3, menu: 'mil' }),
-  watch_tower: B({ name: 'Watch Tower', desc: 'Fires arrows at enemies.', size: 1, hp: 1020, armor: [1, 7], cost: { wood: 25, stone: 125 }, time: 80, age: 2, atk: 5, range: 8, reload: 2, garrison: 5, stoneDef: true, los: 10, menu: 'mil' }),
+  watch_tower: B({ name: 'Watch Tower', desc: 'Fires arrows at enemies, cannonballs from the Industrial Age.', size: 1, hp: 1020, armor: [1, 7], cost: { wood: 25, stone: 125 }, time: 80, age: 2, atk: 5, range: 8, reload: 2, garrison: 5, stoneDef: true, los: 10, menu: 'mil' }),
   archery_range: B({ name: 'Archery Range', desc: 'Trains archers.', size: 3, hp: 1500, cost: { wood: 175 }, time: 50, age: 2, req: 'barracks', trains: ['archer', 'skirmisher', 'cavalry_archer', 'hand_cannoneer'], ageUp: true, menu: 'mil' }),
-  stable: B({ name: 'Stable', desc: 'Trains cavalry.', size: 3, hp: 1500, cost: { wood: 175 }, time: 50, age: 2, req: 'barracks', trains: ['scout_cavalry', 'knight', 'camel_rider'], ageUp: true, menu: 'mil' }),
+  stable: B({ name: 'Stable', desc: 'Trains cavalry.', size: 3, hp: 1500, cost: { wood: 175 }, time: 50, age: 2, req: 'barracks', trains: ['scout_cavalry', 'knight', 'camel_rider', 'cuirassier', 'dragoon'], ageUp: true, menu: 'mil' }),
   blacksmith: B({ name: 'Blacksmith', desc: 'Researches attack and armour upgrades.', size: 3, hp: 2100, cost: { wood: 150 }, time: 40, age: 2, ageUp: true, menu: 'eco' }),
   market: B({ name: 'Market', desc: 'Buy and sell resources.', size: 3, hp: 2100, cost: { wood: 175 }, time: 60, age: 2, req: 'mill', ageUp: true, menu: 'eco' }),
   monastery: B({ name: 'Monastery', desc: 'Trains monks. Store relics here for gold.', size: 3, hp: 2100, cost: { wood: 175 }, time: 40, age: 3, trains: ['monk'], ageUp: true, los: 6, menu: 'eco' }),
   university: B({ name: 'University', desc: 'Researches building and siege improvements.', size: 3, hp: 2100, cost: { wood: 200 }, time: 60, age: 3, req: 'blacksmith', ageUp: true, menu: 'eco' }),
-  siege_workshop: B({ name: 'Siege Workshop', desc: 'Builds siege weapons.', size: 3, hp: 2100, cost: { wood: 200 }, time: 40, age: 3, req: 'blacksmith', trains: ['battering_ram', 'mangonel', 'scorpion', 'bombard_cannon'], ageUp: true, menu: 'mil' }),
+  siege_workshop: B({ name: 'Siege Workshop', desc: 'Builds siege weapons.', size: 3, hp: 2100, cost: { wood: 200 }, time: 40, age: 3, req: 'blacksmith', trains: ['battering_ram', 'mangonel', 'scorpion', 'bombard_cannon', 'field_cannon', 'gatling_gun'], ageUp: true, menu: 'mil' }),
   castle: B({ name: 'Castle', desc: 'Fortress. Trains unique units and trebuchets.', size: 4, hp: 4800, armor: [8, 11], cost: { stone: 650 }, time: 200, age: 3, trains: ['trebuchet'], atk: 11, range: 8, reload: 2, garrison: 20, stoneDef: true, ageUp: true, los: 11, pop: 20, menu: 'mil' }),
-  wonder: B({ name: 'Wonder', desc: 'Stand it for 5 minutes to win.', size: 5, hp: 4800, armor: [8, 50], cost: { food: 1000, wood: 1000, gold: 1000, stone: 1000 }, time: 600, age: 4, stoneDef: true, los: 8, max: 1, menu: 'eco' }),
+  bank: B({ name: 'Bank', desc: 'Renaissance. Earns gold over time (1 gold every 2 s). At most 2.', size: 3, hp: 2400, armor: [3, 8], cost: { wood: 200, stone: 150 }, time: 60, age: 5, req: 'market', max: 2, los: 5, menu: 'eco' }),
+  factory: B({ name: 'Factory', desc: 'Industrial Age. Makes 1.5 food or gold every second, you choose which. At most 2.', size: 4, hp: 3200, armor: [3, 8], cost: { wood: 500, stone: 250 }, time: 80, age: 6, max: 2, los: 5, menu: 'eco' }),
+  train_station: B({ name: 'Train Station', desc: 'Industrial Age. Up to 20 land units ride to another station of yours or an ally, five times faster than on foot. The train lays its own track. Traders use it too. At most 4.', size: 4, hp: 2800, armor: [3, 8], cost: { wood: 300, stone: 150 }, time: 60, age: 6, max: 4, los: 6, garrison: 20, menu: 'mil' }),
+  rail_track: B({ name: 'Railway Track', desc: 'Laid by a train on its way. Trains need it without a gap.', size: 1, hp: 150, armor: [0, 6], cost: { wood: 3, gold: 2 }, time: 1, age: 6, passable: true, build: false, los: 1, menu: 'mil' }),
+  wonder: B({ name: 'Wonder', desc: 'Keep it standing for 30 minutes to win.', size: 5, hp: 4800, armor: [8, 50], cost: { food: 1000, wood: 1000, gold: 1000, stone: 1000 }, time: 600, age: 4, stoneDef: true, los: 8, max: 1, menu: 'eco' }),
 };
 export const buildingDef = (t: string): BuildingDef => (BUILDINGS as Record<string, BuildingDef>)[t];
 
@@ -311,11 +368,11 @@ export const buildingDef = (t: string): BuildingDef => (BUILDINGS as Record<stri
 // Modifiers — shared by civilization bonuses and technologies
 // ---------------------------------------------------------------------------
 
-export type UnitStat = 'hp' | 'atk' | 'armorM' | 'armorP' | 'range' | 'speed' | 'reload' | 'los' | 'cost' | 'time' | 'bldgBonus' | 'heal';
+export type UnitStat = 'hp' | 'atk' | 'armorM' | 'armorP' | 'range' | 'speed' | 'reload' | 'los' | 'cost' | 'time' | 'bldgBonus' | 'heal' | 'cargo';
 export type BuildingStat = 'bhp' | 'barmorM' | 'barmorP' | 'batk' | 'brange' | 'bcost' | 'btime' | 'bgarrison' | 'blos';
 export type EcoStat =
   | 'gather_wood' | 'gather_gold' | 'gather_stone' | 'gather_farm' | 'gather_forage' | 'gather_hunt' | 'gather_sheep' | 'gather_fish'
-  | 'carry' | 'farmFood' | 'build' | 'tcWork' | 'tradeFee' | 'relicGold' | 'convertTime' | 'monkRest' | 'popCap' | 'techCost';
+  | 'carry' | 'farmFood' | 'build' | 'tcWork' | 'tradeFee' | 'relicGold' | 'convertTime' | 'monkRest' | 'popCap' | 'techCost' | 'bankGold' | 'factoryOut' | 'rail';
 
 export interface Mod {
   stat: UnitStat | BuildingStat | EcoStat;
@@ -357,6 +414,9 @@ export const TECHS: TechDef[] = [
   { id: 'feudal_age', name: 'Feudal Age', desc: 'Advance to the Feudal Age.', at: 'town_center', age: 1, cost: { food: 500 }, time: 130, isAge: 2, icon: 'age2' },
   { id: 'castle_age', name: 'Castle Age', desc: 'Advance to the Castle Age.', at: 'town_center', age: 2, cost: { food: 800, gold: 200 }, time: 160, isAge: 3, icon: 'age3' },
   { id: 'imperial_age', name: 'Imperial Age', desc: 'Advance to the Imperial Age.', at: 'town_center', age: 3, cost: { food: 1000, gold: 800 }, time: 190, isAge: 4, icon: 'age4' },
+  { id: 'renaissance_age', name: 'Renaissance', desc: 'Advance to the Renaissance: muskets, cannons, frigates and banks.', at: 'town_center', age: 4, cost: { food: 1500, gold: 1200 }, time: 220, isAge: 5, icon: 'age5' },
+  // on purpose far more expensive than every age before: only a flourishing economy gets here
+  { id: 'industrial_age', name: 'Industrial Age', desc: 'Advance to the Industrial Age: riflemen, Gatling guns, ironclads and factories. A huge investment.', at: 'town_center', age: 5, cost: { food: 10000, wood: 10000, gold: 10000, stone: 10000 }, time: 300, isAge: 6, icon: 'age6' },
 
   // Town Center
   { id: 'loom', name: 'Loom', desc: 'Villagers +15 HP, +1/+2 armour.', at: 'town_center', age: 1, cost: { gold: 50 }, time: 25, icon: 'loom', mods: [{ stat: 'hp', add: 15, u: ['villager'] }, { stat: 'armorM', add: 1, u: ['villager'] }, { stat: 'armorP', add: 2, u: ['villager'] }] },
@@ -384,6 +444,9 @@ export const TECHS: TechDef[] = [
   // Dock
   { id: 'gillnets', name: 'Gillnets', desc: 'Fishing ships +25% work rate.', at: 'dock', age: 3, cost: { food: 150, wood: 200 }, time: 45, icon: 'fish', mods: [{ stat: 'gather_fish', mul: 1.25 }] },
   { id: 'careening', name: 'Careening', desc: 'Ships +1 pierce armour.', at: 'dock', age: 3, cost: { food: 250, gold: 150 }, time: 50, icon: 'ship', mods: [{ stat: 'armorP', add: 1, c: ['ship'] }] },
+  { id: 'larger_hulls', name: 'Larger Hulls', desc: 'Transport Ships carry +5 units and get +50 HP.', at: 'dock', age: 2, cost: { food: 100, wood: 150 }, time: 35, icon: 'ship', mods: [{ stat: 'cargo', add: 5, u: ['transport_ship'] }, { stat: 'hp', add: 50, u: ['transport_ship'] }] },
+  { id: 'reinforced_hulls', name: 'Reinforced Hulls', desc: 'Transport Ships carry +5 units, +60 HP, +1/+2 armour.', at: 'dock', age: 3, cost: { food: 200, wood: 200, gold: 50 }, time: 50, req: ['larger_hulls'], icon: 'ship', mods: [{ stat: 'cargo', add: 5, u: ['transport_ship'] }, { stat: 'hp', add: 60, u: ['transport_ship'] }, { stat: 'armorM', add: 1, u: ['transport_ship'] }, { stat: 'armorP', add: 2, u: ['transport_ship'] }] },
+  { id: 'great_transports', name: 'Great Transports', desc: 'Transport Ships carry +5 units, +80 HP, move 15% faster.', at: 'dock', age: 4, cost: { food: 400, wood: 300, gold: 100 }, time: 60, req: ['reinforced_hulls'], icon: 'ship', mods: [{ stat: 'cargo', add: 5, u: ['transport_ship'] }, { stat: 'hp', add: 80, u: ['transport_ship'] }, { stat: 'speed', mul: 1.15, u: ['transport_ship'] }] },
   { id: 'war_galley_up', name: 'War Galley', desc: 'Upgrade Galleys to War Galleys.', at: 'dock', age: 3, cost: { food: 230, gold: 100 }, time: 50, upgrade: ['galley', 'war_galley'], icon: 'up' },
   { id: 'galleon_up', name: 'Galleon', desc: 'Upgrade War Galleys to Galleons.', at: 'dock', age: 4, cost: { food: 400, wood: 315 }, time: 65, req: ['war_galley_up'], upgrade: ['war_galley', 'galleon'], icon: 'up' },
 
@@ -437,7 +500,7 @@ export const TECHS: TechDef[] = [
   { id: 'guard_tower', name: 'Guard Tower', desc: 'Towers +1 attack, +500 HP.', at: 'university', age: 3, cost: { food: 100, wood: 250 }, time: 30, icon: 'tower', mods: [{ stat: 'batk', add: 1, b: ['watch_tower'] }, { stat: 'bhp', mul: 1.5, b: ['watch_tower'] }] },
   { id: 'keep', name: 'Keep', desc: 'Towers +1 attack, +1 range, +750 HP.', at: 'university', age: 4, cost: { food: 500, wood: 350 }, time: 75, req: ['guard_tower'], icon: 'tower', mods: [{ stat: 'batk', add: 1, b: ['watch_tower'] }, { stat: 'brange', add: 1, b: ['watch_tower'] }, { stat: 'bhp', mul: 1.5, b: ['watch_tower'] }] },
   { id: 'chemistry', name: 'Chemistry', desc: 'Ranged units +1 attack. Unlocks gunpowder.', at: 'university', age: 4, cost: { food: 300, gold: 200 }, time: 100, icon: 'fire', mods: [{ stat: 'atk', add: 1, c: ['archer', 'ship'] }, { stat: 'batk', add: 1, b: ['watch_tower', 'castle', 'town_center'] }] },
-  { id: 'siege_engineers', name: 'Siege Engineers', desc: 'Siege +1 range, +20% vs buildings.', at: 'university', age: 4, cost: { food: 500, wood: 600 }, time: 45, icon: 'siege', mods: [{ stat: 'range', add: 1, u: ['mangonel', 'onager', 'scorpion', 'heavy_scorpion', 'bombard_cannon'] }, { stat: 'bldgBonus', mul: 1.2, c: ['siege'] }] },
+  { id: 'siege_engineers', name: 'Siege Engineers', desc: 'Siege +1 range, +20% vs buildings.', at: 'university', age: 4, cost: { food: 500, wood: 600 }, time: 45, icon: 'siege', mods: [{ stat: 'range', add: 1, u: ['mangonel', 'onager', 'scorpion', 'heavy_scorpion', 'bombard_cannon', 'howitzer'] }, { stat: 'bldgBonus', mul: 1.2, c: ['siege'] }] },
   { id: 'fortified_wall', name: 'Fortified Wall', desc: 'Walls +60% HP.', at: 'university', age: 4, cost: { food: 200, stone: 100 }, time: 50, icon: 'wall', mods: [{ stat: 'bhp', mul: 1.6, b: ['stone_wall', 'gate'] }] },
 
   // Monastery
@@ -457,6 +520,46 @@ export const TECHS: TechDef[] = [
 
   // Unique technologies (Castle)
   { id: 'yeomen', name: 'Yeomen', desc: 'Foot archers +1 range, towers +2 attack.', at: 'castle', age: 3, cost: { food: 750, gold: 450 }, time: 60, civ: 'britons', icon: 'unique', mods: [{ stat: 'range', add: 1, u: ['archer', 'crossbowman', 'arbalester', 'longbowman', 'skirmisher', 'elite_skirmisher'] }, { stat: 'batk', add: 2, b: ['watch_tower'] }] },
+  // Renaissance (age 5) research — one or more at every production building
+  { id: 'printing_press', name: 'Printing Press', desc: 'All research costs 20% less.', at: 'town_center', age: 5, cost: { food: 400, gold: 300 }, time: 80, icon: 'book', mods: [{ stat: 'techCost', mul: 0.8 }] },
+  { id: 'seed_drill', name: 'Seed Drill', desc: 'Farms +200 food, farmers +10% work rate.', at: 'mill', age: 5, cost: { food: 350, wood: 300 }, time: 80, req: ['crop_rotation'], icon: 'farm', mods: [{ stat: 'farmFood', add: 200 }, { stat: 'gather_farm', mul: 1.1 }] },
+  { id: 'sawmill', name: 'Sawmill', desc: 'Lumberjacks +15% work rate.', at: 'lumber_camp', age: 5, cost: { food: 350, wood: 250 }, time: 80, req: ['two_man_saw'], icon: 'axe', mods: [{ stat: 'gather_wood', mul: 1.15 }] },
+  { id: 'blast_mining', name: 'Blast Mining', desc: 'Gold and stone miners +20% work rate.', at: 'mining_camp', age: 5, cost: { food: 350, wood: 250 }, time: 80, icon: 'gold', mods: [{ stat: 'gather_gold', mul: 1.2 }, { stat: 'gather_stone', mul: 1.2 }] },
+  { id: 'copper_sheathing', name: 'Copper Sheathing', desc: 'Ships move 15% faster, +2 pierce armour.', at: 'dock', age: 5, cost: { wood: 400, gold: 250 }, time: 70, icon: 'ship', mods: [{ stat: 'speed', mul: 1.15, c: ['ship'] }, { stat: 'armorP', add: 2, c: ['ship'] }] },
+  { id: 'pike_and_shot', name: 'Pike and Shot', desc: 'Infantry +15 HP, move 10% faster.', at: 'barracks', age: 5, cost: { food: 400, gold: 250 }, time: 70, icon: 'boot', mods: [{ stat: 'hp', add: 15, c: INF }, { stat: 'speed', mul: 1.1, c: INF }] },
+  { id: 'paper_cartridges', name: 'Paper Cartridges', desc: 'Archers & gunners +1 range, fire 10% faster.', at: 'archery_range', age: 5, cost: { wood: 350, gold: 300 }, time: 70, icon: 'bow', mods: [{ stat: 'range', add: 1, c: [...ARCH, 'gunpowder'] }, { stat: 'reload', mul: 0.9, c: [...ARCH, 'gunpowder'] }] },
+  { id: 'remount', name: 'Remount', desc: 'Mounted units +25 HP.', at: 'stable', age: 5, cost: { food: 400, gold: 250 }, time: 70, icon: 'horse', mods: [{ stat: 'hp', add: 25, c: CAV }] },
+  { id: 'rifled_barrels', name: 'Rifled Barrels', desc: 'Gunpowder units +3 attack.', at: 'blacksmith', age: 5, cost: { food: 400, gold: 350 }, time: 90, icon: 'fire', mods: [{ stat: 'atk', add: 3, c: ['gunpowder'] }] },
+  { id: 'steel_plate', name: 'Steel Plate', desc: 'Infantry & cavalry +2/+2 armour.', at: 'blacksmith', age: 5, cost: { food: 450, gold: 350 }, time: 90, req: ['plate_mail'], icon: 'armor', mods: [{ stat: 'armorM', add: 2, c: [...INF, ...CAV] }, { stat: 'armorP', add: 2, c: [...INF, ...CAV] }] },
+  { id: 'star_forts', name: 'Star Forts', desc: 'Buildings +20% HP, towers & castles +1 range.', at: 'university', age: 5, cost: { food: 400, stone: 300 }, time: 90, req: ['architecture'], icon: 'masonry', mods: [{ stat: 'bhp', mul: 1.2, b: 'all' }, { stat: 'brange', add: 1, b: ['watch_tower', 'castle'] }] },
+  { id: 'gunnery', name: 'Gunnery', desc: 'Gunpowder units fire 20% faster.', at: 'university', age: 5, cost: { wood: 400, gold: 350 }, time: 90, req: ['chemistry'], icon: 'target', mods: [{ stat: 'reload', mul: 0.8, c: ['gunpowder'] }] },
+  { id: 'reformation', name: 'Reformation', desc: 'Monks recover 40% faster and heal 50% faster.', at: 'monastery', age: 5, cost: { gold: 400 }, time: 70, icon: 'monk', mods: [{ stat: 'monkRest', mul: 0.6 }, { stat: 'heal', mul: 1.5, u: ['monk'] }] },
+  { id: 'limbers', name: 'Limbers', desc: 'Siege weapons move 25% faster.', at: 'siege_workshop', age: 5, cost: { food: 400, wood: 300 }, time: 70, icon: 'siege', mods: [{ stat: 'speed', mul: 1.25, c: ['siege'] }] },
+  { id: 'merchants', name: 'Travelling Merchants', desc: 'Unlocks the Trader at the Market and the Trade Cog at the Dock, which exchange resources with your allies.', at: 'market', age: 2, cost: { food: 150, gold: 100 }, time: 40, icon: 'handcart' },
+  { id: 'banking', name: 'Banking', desc: 'Trade fees halved, banks produce 50% more gold.', at: 'market', age: 5, cost: { food: 300, gold: 300 }, time: 70, icon: 'gold', mods: [{ stat: 'tradeFee', mul: 0.5 }, { stat: 'bankGold', mul: 1.5 }] },
+  { id: 'bastions', name: 'Bastions', desc: 'Castles & towers +25% HP, +2 attack.', at: 'castle', age: 5, cost: { wood: 400, stone: 500 }, time: 90, icon: 'castle', mods: [{ stat: 'bhp', mul: 1.25, b: ['castle', 'watch_tower'] }, { stat: 'batk', add: 2, b: ['castle', 'watch_tower'] }] },
+  // Industrial Age (age 6) research — one or more at every production building
+  { id: 'telegraph', name: 'Telegraph', desc: 'All buildings see 4 tiles farther.', at: 'town_center', age: 6, cost: { food: 500, gold: 400 }, time: 80, icon: 'los', mods: [{ stat: 'blos', add: 4, b: 'all' }] },
+  { id: 'steam_thresher', name: 'Steam Thresher', desc: 'Farms +250 food, farmers +15% work rate.', at: 'mill', age: 6, cost: { food: 500, wood: 450 }, time: 90, req: ['seed_drill'], icon: 'farm', mods: [{ stat: 'farmFood', add: 250 }, { stat: 'gather_farm', mul: 1.15 }] },
+  { id: 'steam_saw', name: 'Steam Saw', desc: 'Lumberjacks +15% work rate.', at: 'lumber_camp', age: 6, cost: { food: 500, wood: 400 }, time: 90, req: ['sawmill'], icon: 'axe', mods: [{ stat: 'gather_wood', mul: 1.15 }] },
+  { id: 'dynamite', name: 'Dynamite', desc: 'Gold and stone miners +20% work rate.', at: 'mining_camp', age: 6, cost: { food: 500, wood: 400 }, time: 90, req: ['blast_mining'], icon: 'gold', mods: [{ stat: 'gather_gold', mul: 1.2 }, { stat: 'gather_stone', mul: 1.2 }] },
+  { id: 'steam_engines', name: 'Steam Engines', desc: 'Ships move 20% faster.', at: 'dock', age: 6, cost: { wood: 600, gold: 400 }, time: 80, icon: 'ship', mods: [{ stat: 'speed', mul: 1.2, c: ['ship'] }] },
+  { id: 'steam_ferry_up', name: 'Steam Ferry', desc: 'Transport Ships become Steam Ferries for up to 300 units.', at: 'dock', age: 6, cost: { food: 800, wood: 800, gold: 600 }, time: 80, upgrade: ['transport_ship', 'steam_ferry'], icon: 'up' },
+  { id: 'naval_mines', name: 'Naval Mines', desc: 'Warships can lay mines. A mine blows up when an enemy ship comes near.', at: 'dock', age: 6, cost: { wood: 600, gold: 600 }, time: 80, icon: 'mine' },
+  { id: 'rifleman_up', name: 'Rifleman', desc: 'Upgrade Musketeers to Riflemen.', at: 'barracks', age: 6, cost: { food: 900, gold: 700 }, time: 80, upgrade: ['musketeer', 'rifleman'], icon: 'up' },
+  { id: 'smokeless_powder', name: 'Smokeless Powder', desc: 'Archers & gunpowder units +1 range.', at: 'archery_range', age: 6, cost: { food: 500, gold: 500 }, time: 80, icon: 'bow', mods: [{ stat: 'range', add: 1, c: [...ARCH, 'gunpowder'] }] },
+  { id: 'veterinary_corps', name: 'Veterinary Corps', desc: 'Mounted units +20 HP.', at: 'stable', age: 6, cost: { food: 600, gold: 350 }, time: 80, icon: 'horse', mods: [{ stat: 'hp', add: 20, c: CAV }] },
+  { id: 'bessemer_steel', name: 'Bessemer Steel', desc: 'Infantry, cavalry & ships +1/+2 armour.', at: 'blacksmith', age: 6, cost: { food: 700, gold: 600 }, time: 100, req: ['steel_plate'], icon: 'armor', mods: [{ stat: 'armorM', add: 1, c: [...INF, ...CAV, 'ship'] }, { stat: 'armorP', add: 2, c: [...INF, ...CAV, 'ship'] }] },
+  { id: 'interchangeable_parts', name: 'Interchangeable Parts', desc: 'Gunpowder units cost 15% less.', at: 'blacksmith', age: 6, cost: { wood: 600, gold: 600 }, time: 100, icon: 'fire', mods: [{ stat: 'cost', mul: 0.85, c: ['gunpowder'] }] },
+  { id: 'reinforced_concrete', name: 'Reinforced Concrete', desc: 'Buildings +20% HP.', at: 'university', age: 6, cost: { food: 600, stone: 500 }, time: 100, req: ['star_forts'], icon: 'masonry', mods: [{ stat: 'bhp', mul: 1.2, b: 'all' }] },
+  { id: 'gun_batteries', name: 'Gun Batteries', desc: 'Cannons of towers and castles +50% damage.', at: 'university', age: 6, cost: { wood: 700, gold: 600 }, time: 100, req: ['chemistry'], icon: 'tower', mods: [{ stat: 'batk', mul: 1.5, b: ['castle', 'watch_tower'] }] },
+  { id: 'field_hospital', name: 'Field Hospital', desc: 'Monks heal twice as fast.', at: 'monastery', age: 6, cost: { gold: 500 }, time: 80, icon: 'monk', mods: [{ stat: 'heal', mul: 2, u: ['monk'] }] },
+  { id: 'howitzer_up', name: 'Howitzer', desc: 'Upgrade Bombard Cannons to Howitzers.', at: 'siege_workshop', age: 6, cost: { food: 900, gold: 800 }, time: 90, req: ['chemistry'], upgrade: ['bombard_cannon', 'howitzer'], icon: 'up' },
+  { id: 'breech_loading', name: 'Breech Loading', desc: 'Siege weapons fire 15% faster.', at: 'siege_workshop', age: 6, cost: { wood: 600, gold: 500 }, time: 80, icon: 'siege', mods: [{ stat: 'reload', mul: 0.85, c: ['siege'] }] },
+  { id: 'guard_regiments', name: 'Guard Regiments', desc: 'Your unique unit gets +25% HP and +3 attack.', at: 'castle', age: 6, cost: { food: 800, gold: 700 }, time: 90, icon: 'unique', mods: [{ stat: 'hp', mul: 1.25, c: ['unique'] }, { stat: 'atk', add: 3, c: ['unique'] }] },
+  { id: 'stock_exchange', name: 'Stock Exchange', desc: 'Banks produce 50% more gold.', at: 'market', age: 6, cost: { food: 500, gold: 500 }, time: 80, req: ['banking'], icon: 'gold', mods: [{ stat: 'bankGold', mul: 1.5 }] },
+  { id: 'assembly_line', name: 'Assembly Line', desc: 'Factories produce 50% more.', at: 'factory', age: 6, cost: { wood: 700, gold: 500 }, time: 90, icon: 'factory', mods: [{ stat: 'factoryOut', mul: 1.5 }] },
+  { id: 'steel_rails', name: 'Steel Rails', desc: 'Trains travel twice as fast.', at: 'train_station', age: 6, cost: { wood: 500, gold: 500 }, time: 80, icon: 'train', mods: [{ stat: 'rail', mul: 2 }] },
   { id: 'chivalry', name: 'Chivalry', desc: 'Stables work 40% faster.', at: 'castle', age: 3, cost: { food: 400, wood: 400 }, time: 40, civ: 'franks', icon: 'unique', mods: [{ stat: 'time', mul: 0.6, c: ['cavalry'] }] },
   { id: 'ironclad', name: 'Ironclad', desc: 'Siege weapons +4 melee armour.', at: 'castle', age: 3, cost: { wood: 400, gold: 350 }, time: 60, civ: 'teutons', icon: 'unique', mods: [{ stat: 'armorM', add: 4, c: ['siege'] }] },
   { id: 'nomads', name: 'Nomads', desc: 'Cavalry archers +20 HP.', at: 'castle', age: 3, cost: { wood: 300, gold: 300 }, time: 40, civ: 'mongols', icon: 'unique', mods: [{ stat: 'hp', add: 20, c: ['cavarcher'] }] },
@@ -530,6 +633,13 @@ export const CIVS: Record<CivId, CivDef> = {
     mods: [{ stat: 'techCost', mul: 0.9 }, { stat: 'popCap', add: 10 }, { stat: 'armorM', add: 1, c: ['siege'] }, { stat: 'armorP', add: 1, c: ['siege'] }],
     favour: ['archer', 'chu_ko_nu', 'skirmisher', 'spearman'] },
 };
+
+/** Regional building style per civilisation: w western Europe, n Nordic, o Oriental, e East Asian. */
+export const CIV_STYLE: Record<CivId, 'w' | 'n' | 'o' | 'e'> = {
+  britons: 'w', franks: 'w', teutons: 'w', vikings: 'n',
+  byzantines: 'o', saracens: 'o', persians: 'o',
+  mongols: 'e', japanese: 'e', chinese: 'e',
+};
 export const CIV_LIST = Object.values(CIVS);
 
 // ---------------------------------------------------------------------------
@@ -545,9 +655,19 @@ export const GATHER_RES: Record<GatherKind, Res> = {
 };
 export const CARRY_BASE = 10;
 export const FISH_SHIP_CARRY = 15;
+/** Height of the walkway on a stone wall, where garrisoned archers stand and shoot from. */
+export const WALL_TOP = 0.8;
 export const FARM_FOOD = 175;
 export const BUILD_REPAIR_RATE = 0.5;
 export const RELIC_GOLD_PER_S = 0.5;
+export const BANK_GOLD_PER_S = 0.5;
+export const FACTORY_PER_S = 1.5;
+/** Tiles per second by train, about five times a soldier's walk. */
+export const RAIL_SPEED = 5;
+/** Seconds a train's crew needs for one missing tile of track. */
+export const RAIL_LAY = 0.6;
+/** Naval mine: price each, damage to every enemy ship within `range` tiles, seconds to lay it and until it is live. */
+export const MINE = { cost: { wood: 50, gold: 50 } as Cost, atk: 220, range: 2.5, lay: 2, arm: 3 };
 export const TRAIN_QUEUE_MAX = 10;
 
 export type NodeKind = 'tree' | 'berry' | 'gold' | 'stone' | 'fish';
@@ -559,8 +679,11 @@ export const NODE_DEFS: Record<NodeKind, { res: Res; amount: number; gather: Gat
   fish: { res: 'food', amount: 225, gather: 'fish', name: 'Fish' },
 };
 
-export const AGE_NAMES = ['', 'Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
-export const AGE_NUM = ['', 'I', 'II', 'III', 'IV'];
+export const AGE_NAMES = ['', 'Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age', 'Renaissance', 'Industrial Age'];
+export const AGE_NUM = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 
 export const PLAYER_COLORS = ['#888888', '#2f6fe4', '#e23b3b', '#2fb350', '#f2c230', '#2ec6d0', '#a453e0', '#9e9e9e', '#f08a24'];
 export const PLAYER_COLOR_NAMES = ['', 'Blue', 'Red', 'Green', 'Yellow', 'Cyan', 'Purple', 'Grey', 'Orange'];
+
+/** population limits offered in single player and the LAN lobby */
+export const POP_CAPS = [75, 100, 125, 150, 200, 250, 300, 400, 500];

@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { getModel } from './models';
-import { applyFogToShader, makeRigDepthMaterial, makeRigMaterial } from './rig';
+import { applyFogToShader, makeRigDepthMaterial, makeRigMaterial, type SkyKind } from './rig';
 import { makeFoliageDepthMaterial } from './foliage';
 import type { ScanAtlas } from './realism';
 
@@ -170,22 +170,19 @@ export class Batches {
   }
 
   end() {
+    // only the instances in use go to the GPU: buffers have room for the busiest moment so far
+    const upload = (a: THREE.InstancedBufferAttribute, n: number) => {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * a.itemSize);
+      a.needsUpdate = true;
+    };
     for (const b of this.map.values()) {
-      b.base.count = b.n;
-      b.base.visible = b.n > 0;
-      if (b.n) {
-        b.base.instanceMatrix.needsUpdate = true;
-        b.base.instanceColor!.needsUpdate = true;
+      for (const m of b.team ? [b.base, b.team] : [b.base]) {
+        m.count = b.n;
+        m.visible = b.n > 0;
+        if (b.n) { upload(m.instanceMatrix, b.n); upload(m.instanceColor!, b.n); }
       }
-      if (b.anim && b.n) { b.anim.needsUpdate = true; b.show!.needsUpdate = true; b.animB!.needsUpdate = true; }
-      if (b.team) {
-        b.team.count = b.n;
-        b.team.visible = b.n > 0;
-        if (b.n) {
-          b.team.instanceMatrix.needsUpdate = true;
-          b.team.instanceColor!.needsUpdate = true;
-        }
-      }
+      if (b.anim && b.n) { upload(b.anim, b.n); upload(b.show!, b.n); upload(b.animB!, b.n); }
     }
   }
 
@@ -222,9 +219,18 @@ export interface FogUniforms {
     hazeRange: { value: number };
     hazeStrength: { value: number };
   };
+  /** Night and weather, see weather.ts. */
+  sky?: {
+    /** 0 by day, 1 at night: windows and the light around buildings (blue channel of the fog map). */
+    lampLight: { value: number };
+    mist: { value: number };
+    snowCover: { value: number };
+    wetness: { value: number };
+  };
 }
 
-export function applyFog(mat: THREE.Material, u: FogUniforms) {
-  mat.onBeforeCompile = (shader) => applyFogToShader(shader, u);
+export function applyFog(mat: THREE.Material, u: FogUniforms, kind: SkyKind = 'none') {
+  mat.onBeforeCompile = (shader) => applyFogToShader(shader, u, kind);
+  mat.customProgramCacheKey = () => `fog-${kind}`;
   mat.needsUpdate = true;
 }

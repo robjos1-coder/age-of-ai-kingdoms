@@ -1,11 +1,12 @@
-import { AGE_NAMES, CIVS, NODE_DEFS, RES, TECH_BY_ID, buildingDef, unitDef, type Cost, type Res } from '../data/defs';
+import { AGE_NAMES, CIVS, NODE_DEFS, RES, TECH_BY_ID, TRADE, buildingDef, unitDef, type Cost, type Res } from '../data/defs';
 import { T_DIRT, T_FOREST, T_GRASS, T_SAND, T_SHALLOW, T_SNOW, T_WATER } from '../sim/grid';
-import { buildingStats, unitStats } from '../sim/stats';
-import type { Building, Unit } from '../sim/types';
+import { buildingStats, hasCannons, unitStats } from '../sim/stats';
+import type { Building, ResNode, Unit } from '../sim/types';
 import type { Entity } from '../sim/game';
 import { play } from '../audio/sfx';
 import type { App, Cmd } from './app';
 import { isTouch } from './app';
+import { Chat } from './chat';
 import { ICON, uniqIds } from './icons';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,13 +15,17 @@ const HOTKEYS = 'QWERTYUIASDFGHJKZXCVBNM';
 export class Hud {
   app: App;
   dirty = true;
+  chat: Chat;
   private t = 0;
   private miniT = 0;
   private cmdKeys = '';
   private cmdEls: HTMLButtonElement[] = [];
   private cmds: Cmd[] = [];
   private infoKey = '';
-  private miniBase: ImageData | null = null;
+  /** Minimap ground as packed colours: seen now / remembered, then the picture being drawn. */
+  private mini: { lit: Uint32Array; dim: Uint32Array; img: ImageData } | null = null;
+  /** Everything but trees, for the minimap (collected every few seconds: most of a map's nodes are trees). */
+  private miniNodes: { t: number; list: ResNode[] } = { t: -Infinity, list: [] };
   private miniCanvas: HTMLCanvasElement | null = null;
   private tipFor: string | null = null;
   private tipTimer = 0;
@@ -63,6 +68,7 @@ export class Hud {
 <div id="toasts"></div>
 <div id="modebar" class="hidden"></div>
 <div id="selbox" class="hidden"></div>`);
+    this.chat = new Chat(app, $('bottom'));
     const on = (id: string, f: () => void) => $(id).addEventListener('click', (e) => {
       e.stopPropagation();
       const el = $(id);
@@ -78,7 +84,7 @@ export class Hud {
       el.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     on('btn-menu', () => this.app.menus.showPause());
-    on('btn-pause', () => { this.app.paused = !this.app.paused; this.toast(this.app.paused ? 'Paused' : 'Resumed', undefined, 1000); });
+    on('btn-pause', () => this.app.togglePause());
     on('sb-idle', () => this.app.selectIdleVillager());
     on('age-badge', () => {
       // jump to the town centre that is advancing the age (or the main one)
@@ -152,6 +158,7 @@ export class Hud {
   show(on: boolean) {
     if (!on) this.hidePerf();
     for (const id of ['topbar', 'sidebtns', 'bottom']) $(id).classList.toggle('hidden', !on);
+    this.chat.show(on && !!this.app.net);
     if (!on) { this.closePopouts(); $('modebar').classList.add('hidden'); $('tooltip').classList.add('hidden'); }
   }
 
@@ -160,7 +167,8 @@ export class Hud {
     this.infoKey = '';
     this.selectionKey = '';
     this.closePopouts();
-    this.miniBase = null;
+    this.mini = null;
+    this.miniNodes = { t: -Infinity, list: [] };
     this.dirty = true;
     $('toasts').innerHTML = '';
   }
@@ -171,6 +179,35 @@ export class Hud {
     const col = g.players[g.human].color;
     r.unitIcon('villager', col);
     for (const t of ['house', 'mill', 'lumber_camp', 'mining_camp', 'farm', 'barracks'] as const) r.icon(`b:${t}:2`, col);
+  }
+
+  // ------------------------------------------------------------------ pause overlay
+
+  /** Big dimmed "Paused" screen with who paused and, if allowed, a resume button (null hides it). */
+  setPause(p: { title: string; sub: string; canResume: boolean } | null) {
+    let el = document.getElementById('pause-ov');
+    if (!p) { el?.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pause-ov';
+      document.body.appendChild(el);
+    }
+    const key = JSON.stringify(p);
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'pause-box';
+    const h = document.createElement('div'); h.className = 'pause-title'; h.textContent = p.title;
+    const s = document.createElement('div'); s.className = 'pause-sub'; s.textContent = p.sub;
+    box.append(h, s);
+    if (p.canResume) {
+      const b = document.createElement('button');
+      b.className = 'btn primary'; b.textContent = 'Resume ▶';
+      b.addEventListener('click', () => this.app.togglePause());
+      box.appendChild(b);
+    }
+    el.appendChild(box);
   }
 
   // ------------------------------------------------------------------ toasts
@@ -235,21 +272,21 @@ export class Hud {
       const q = b.q[0];
       if (q?.tech && TECH_BY_ID[q.tech].isAge) { ageProg = q.t / q.total; ageLeft = Math.max(0, q.total - q.t); }
     }
-    const roman = ['', 'I', 'II', 'III', 'IV'];
+    const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
     const ageEl = $('age-badge');
     ageEl.classList.toggle('busy', ageProg >= 0);
     ageEl.innerHTML = ageProg >= 0
       // advancing: show the target age, percentage, a wide bar and the time left; tap jumps to the town centre
       ? `<span class="up">▲</span><span class="full">${AGE_NAMES[p.age + 1]}</span><span class="short" style="display:none">Age ${roman[p.age + 1]}</span>`
-        + `<span class="prog"><i style="width:${ageProg * 100}%"></i></span><b class="pct">${Math.floor(ageProg * 100)}%</b><span class="eta">${Math.ceil(ageLeft / Math.max(0.1, g.settings.speed ?? 1))}s</span>`
+        + `<span class="prog"><i style="width:${ageProg * 100}%"></i></span><b class="pct">${Math.floor(ageProg * 100)}%</b><span class="eta">${Math.ceil(ageLeft / Math.max(0.1, (this.app.net ? g.settings.speed : this.app.prefs.speed) ?? 1))}s</span>`
       : `<span class="full">${AGE_NAMES[p.age]}</span><span class="short" style="display:none">Age ${roman[p.age]}</span>`;
     const tm = Math.floor(g.time);
     $('clock').textContent = `${String(Math.floor(tm / 60)).padStart(2, '0')}:${String(tm % 60).padStart(2, '0')}`;
     const w = g.timeLeftWonder();
-    $('wonder-timer').textContent = w ? `${g.players[w.o].name}: ${Math.ceil(w.t)}s` : '';
+    $('wonder-timer').textContent = w ? `${g.players[w.o].name}: ${Math.floor(Math.ceil(w.t) / 60)}:${String(Math.ceil(w.t) % 60).padStart(2, '0')}` : '';
     // side buttons
     let idle = 0;
-    for (const u of g.units.values()) if (u.o === g.human && u.t === 'villager' && u.dead === undefined && !u.inside && !u.task && u.idleT > 1) idle++;
+    for (const u of g.units.values()) if (u.o === g.human && u.t === 'villager' && u.dead === undefined && !u.inside && !u.task && !u.crew && u.idleT > 1) idle++;
     const badge = $('sb-idle').querySelector('.badge') as HTMLElement;
     badge.textContent = String(idle);
     badge.classList.toggle('hidden', idle === 0);
@@ -296,7 +333,7 @@ export class Hud {
         const caption = document.createElement('span');
         caption.className = 'cmd-caption';
         caption.setAttribute('aria-hidden', 'true');
-        caption.textContent = ({ eco: 'Build', mil: 'Military', rally: 'Rally', bell: 'Town bell', clear: 'All clear', ungar: 'Exit', am: 'Attack', ag: 'Bombard', reseed: 'Reseed', scout: 'Auto scout', autovil: 'Auto vills' } as Record<string, string>)[c.key] ?? shortName(c.name);
+        caption.textContent = ({ eco: 'Build', mil: 'Military', rally: 'Rally', bell: 'Town bell', clear: 'All clear', ungar: 'Exit', am: 'Attack', ag: 'Bombard', reseed: 'Reseed', scout: 'Auto scout', crew: 'Repair crew', autovil: 'Auto vills', fetch: 'Ally fetch' } as Record<string, string>)[c.key] ?? shortName(c.name);
         slot.append(el, caption);
         box.appendChild(slot);
         return el;
@@ -311,8 +348,8 @@ export class Hud {
       el.classList.toggle('age', !!c.age);
       (el.querySelector('.cnt') as HTMLElement).textContent = c.count ? String(c.count) : '';
       // age-locked: grey art with the required age's numeral; other blocks just grey out
-      const need = /Requires (?:the )?(Feudal|Castle|Imperial)/.exec(c.disabled ?? '')?.[1];
-      const lock = need ? ({ Feudal: 'II', Castle: 'III', Imperial: 'IV' } as Record<string, string>)[need] : '';
+      const need = (/for the (Renaissance|Industrial)/.exec(c.disabled ?? '') ?? /Requires (?:the )?(Feudal|Castle|Imperial|Renaissance|Industrial)/.exec(c.disabled ?? ''))?.[1];
+      const lock = need ? ({ Feudal: 'II', Castle: 'III', Imperial: 'IV', Renaissance: 'V', Industrial: 'VI' } as Record<string, string>)[need] : '';
       const lockEl = el.querySelector('.lock') as HTMLElement;
       if (lockEl.textContent !== lock) lockEl.textContent = lock;
       el.classList.toggle('locked', !!lock);
@@ -539,7 +576,7 @@ export class Hud {
       else if (e.t === 'farm') status = `Food: ${Math.floor(e.food ?? 0)}`;
       else if (e.gar.length) status = `Garrisoned: ${e.gar.length}/${bs.garrison}`;
       else if (e.t === 'monastery') status = `Relics: ${e.relics?.length ?? 0} (+${((e.relics?.length ?? 0) * 0.5).toFixed(1)} gold/s)`;
-      else if (bs.atk) status = `Arrows: ${Math.round(bs.atk)} dmg · range ${bs.range}`;
+      else if (bs.atk) status = `${hasCannons(owner, e.t) ? 'Cannons' : 'Arrows'}: ${Math.round(bs.atk)} dmg · range ${bs.range}`;
       const queue = e.o === me && e.q.length ? `<div class="queue">${this.queueHtml(e)}</div>` : '';
       summaryIcon = `<img alt="" src="${r.icon(r.buildingKey(e), owner.color, 64)}">`;
       summaryName = d.name;
@@ -605,8 +642,14 @@ export class Hud {
   }
 
   private unitStatus(u: Unit): string {
+    const guards = unitDef(u.t).cls.includes('trade') ? this.app.game!.guardsOf(u).length : 0;
+    return this.taskStatus(u) + (guards ? ` · ${guards} guard${guards > 1 ? 's' : ''}` : '');
+  }
+
+  private taskStatus(u: Unit): string {
     const g = this.app.game!;
     if (u.dead !== undefined) return 'Dead';
+    if (u.to !== undefined) return (u.poor ? 'Waiting for wood and gold' : u.anim === 'work' ? 'Laying track' : 'On its way') + (u.cargo?.length ? `, ${u.cargo.length} aboard` : '');
     if (u.cargo?.length) return `Carrying ${u.cargo.length} units`;
     if (u.relic) return 'Carrying a relic';
     if (u.rest && u.rest > 0) return `Recovering faith (${Math.ceil(u.rest)}s)`;
@@ -629,7 +672,16 @@ export class Hud {
       case 'relic': return 'Fetching a relic';
       case 'unload': return 'Unloading';
       case 'follow': return `Following ${name(tgt)}`;
+      case 'guard': return t.foe ? 'Defending the trader' : `Guarding ${name(tgt)}`;
       case 'attackGround': return 'Bombarding';
+      case 'mine': return 'Laying a mine';
+      case 'trade': {
+        if (t.home) return 'Returning home' + carry;
+        const trips = t.n ? ` · ${t.n} trip${t.n > 1 ? 's' : ''}` : '';
+        const ally = g.players[t.to!].name;
+        if (u.anim !== 'walk') return (t.wait && t.wait < TRADE.loading ? 'Loading' + carry : 'Waiting for goods') + trips;
+        return (u.sub === 0 ? 'Going to load' : u.sub === 1 ? `To ${ally}` : `From ${ally}`) + carry + trips;
+      }
     }
     return '';
   }
@@ -685,33 +737,40 @@ export class Hud {
     const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
     if (!W || !H) return;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    if (!this.miniBase || this.miniBase.width !== S) {
-      this.miniBase = new ImageData(S, S);
+    if (!this.mini || this.mini.img.width !== S) {
+      const img = new ImageData(S, S), px = new Uint32Array(img.data.buffer);
       const cols: Record<number, [number, number, number]> = {
         [T_GRASS]: [86, 140, 58], [T_WATER]: [44, 104, 150], [T_SHALLOW]: [120, 160, 170], [T_SAND]: [206, 186, 128],
         [T_DIRT]: [150, 124, 80], [T_FOREST]: [40, 90, 36], [T_SNOW]: [225, 232, 236],
       };
       const desert = g.settings.mapType === 'oasis';
-      for (let i = 0; i < S * S; i++) {
-        let t = g.grid.terrain[i];
-        if (desert && t === T_GRASS) t = T_SAND;
-        const c = cols[t] ?? cols[T_GRASS];
-        const hgt = g.grid.height[(Math.floor(i / S)) * (S + 1) + (i % S)];
-        const k = 1 + Math.max(0, hgt - 0.3) * 0.08;
-        this.miniBase.data[i * 4] = c[0] * k; this.miniBase.data[i * 4 + 1] = c[1] * k; this.miniBase.data[i * 4 + 2] = c[2] * k; this.miniBase.data[i * 4 + 3] = 255;
-      }
+      const ground = (f: number) => {
+        for (let i = 0; i < S * S; i++) {
+          let t = g.grid.terrain[i];
+          if (desert && t === T_GRASS) t = T_SAND;
+          const c = cols[t] ?? cols[T_GRASS];
+          const hgt = g.grid.height[(Math.floor(i / S)) * (S + 1) + (i % S)];
+          const k = (1 + Math.max(0, hgt - 0.3) * 0.08) * f;
+          img.data[i * 4] = c[0] * k; img.data[i * 4 + 1] = c[1] * k; img.data[i * 4 + 2] = c[2] * k; img.data[i * 4 + 3] = 255;
+        }
+        return px.slice();
+      };
+      this.mini = { lit: ground(1), dim: ground(0.55), img };
       this.miniCanvas = document.createElement('canvas');
       this.miniCanvas.width = this.miniCanvas.height = S;
     }
-    const img = new ImageData(new Uint8ClampedArray(this.miniBase.data), S, S);
-    const d = img.data;
+    const { lit, dim, img } = this.mini;
+    const d = img.data, px = new Uint32Array(d.buffer);
+    // unexplored: dark grey, so the map edge stays visible against the black outside
+    for (let i = 0; i < px.length; i++) px[i] = g.visible[i] ? lit[i] : g.explored[i] ? dim[i] : 0xff202422;
     const put = (x: number, y: number, c: [number, number, number]) => {
       if (x < 0 || y < 0 || x >= S || y >= S) return;
-      const i = (y * S + x) * 4;
-      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+      const t = y * S + x, i = t * 4, f = g.visible[t] ? 1 : g.explored[t] ? 0.55 : 0;
+      if (f) { d[i] = c[0] * f; d[i + 1] = c[1] * f; d[i + 2] = c[2] * f; }
     };
-    for (const n of g.nodes.values()) {
-      if (n.t === 'tree' || !g.canSee(n)) continue;
+    if (Math.abs(g.time - this.miniNodes.t) > 5) this.miniNodes = { t: g.time, list: [...g.nodes.values()].filter((n) => n.t !== 'tree') };
+    for (const n of this.miniNodes.list) {
+      if (n.amt <= 0 || !g.canSee(n)) continue;
       put(n.x, n.y, n.t === 'gold' ? [255, 214, 60] : n.t === 'stone' ? [200, 200, 200] : n.t === 'berry' ? [200, 60, 90] : [160, 210, 230]);
     }
     for (const rl of g.relics.values()) if (!rl.carrier && !rl.mon && g.canSee(rl)) { put(Math.floor(rl.x), Math.floor(rl.y), [255, 255, 255]); }
@@ -727,12 +786,6 @@ export class Hud {
       const c = u.o === 0 ? (u.t === 'wolf' ? [140, 140, 140] as [number, number, number] : [240, 240, 220] as [number, number, number]) : pc[u.o];
       const x = Math.floor(u.x), y = Math.floor(u.y);
       put(x, y, c); put(x + 1, y, c); put(x, y + 1, c); put(x + 1, y + 1, c);
-    }
-    // fog
-    for (let i = 0; i < S * S; i++) {
-      if (g.visible[i]) continue;
-      const k = g.explored[i] ? 0.55 : 0;
-      d[i * 4] *= k; d[i * 4 + 1] *= k; d[i * 4 + 2] *= k;
     }
     this.miniCanvas!.getContext('2d')!.putImageData(img, 0, 0);
     const ctx = cv.getContext('2d')!;

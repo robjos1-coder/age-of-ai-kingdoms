@@ -9,6 +9,7 @@
   --bad: #ff6a5a;
   --good: #7be07a;
   --btn: 52px;
+  --mini: 72px;
   --gap: 5px;
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -85,7 +86,7 @@ button { font: inherit; color: inherit; }
 }
 #bottom > * { pointer-events: auto; }
 #minimap-wrap {
-  width: 72px; height: 72px; flex: none; border-radius: 9px 9px 0 0; border: 2px solid var(--edge);
+  width: var(--mini); height: var(--mini); flex: none; border-radius: 9px 9px 0 0; border: 2px solid var(--edge);
   background: #000; overflow: hidden; position: relative; box-shadow: 0 2px 10px #000a;
 }
 #minimap { width: 100%; height: 100%; display: block; touch-action: none; }
@@ -201,6 +202,43 @@ button { font: inherit; color: inherit; }
 .mu .h i { display: block; height: 100%; background: var(--good); }
 .mu .n { position: absolute; right: 1px; top: 0; font-size: 10px; font-weight: 800; text-shadow: 0 0 3px #000; }
 
+/* ------------------------------------------------------------ multiplayer chat */
+#chat { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; font-size: 13.5px; }
+#bottom > #chat {
+  position: absolute; left: calc(6px + var(--safe-l)); bottom: var(--chat-b); width: min(360px, 45vw);
+  --chat-b: calc(var(--mini) + 10px);
+}
+#chat-list { width: 100%; max-height: 30vh; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+#chat-list > div { flex: none; max-width: 100%; padding: 3px 8px; border-radius: 8px; background: #140f0ac8; overflow-wrap: anywhere; transition: opacity 1.5s, visibility 1.5s; }
+#chat-list > .old { opacity: 0; visibility: hidden; }
+#chat-list time { color: var(--muted); font-size: 11px; }
+#chat-btn { width: 38px; height: 38px; pointer-events: auto; }
+#chat-btn svg { width: 24px; height: 24px; }
+#chat-form { display: none; width: 100%; gap: 6px; pointer-events: auto; }
+#chat-input { flex: 1; min-width: 0; font-size: 16px; } /* below 16px iOS zooms in */
+/* --kb: height of an on-screen keyboard that covers the page (set in chat.ts), --vis: height of the visible part */
+#bottom > #chat.open { bottom: max(var(--chat-b), calc(var(--kb, 0px) + 8px)); z-index: 1; }
+#chat.open #chat-form { display: flex; }
+#chat.open #chat-btn { display: none; }
+#chat.open #chat-list { max-height: min(240px, calc(var(--vis, 100vh) - 110px)); overflow-y: auto; touch-action: pan-y; pointer-events: auto; }
+#chat.open #chat-list > .old { opacity: 1; visibility: visible; }
+/* lobby: a bar below the form, which ends above it */
+body { --lobby-list: clamp(44px, 14vh, 120px); }
+#chat.lobby {
+  position: fixed; z-index: 51; left: 0; right: 0; bottom: max(calc(8px + var(--safe-b)), calc(var(--kb, 0px) + 8px));
+  width: min(720px, calc(100% - 24px - var(--safe-l) - var(--safe-r))); margin: 0 auto;
+  padding: 6px; border: 2px solid var(--edge); border-radius: 12px; background: #1e1610;
+}
+#chat.lobby #chat-list { height: var(--lobby-list); }
+#chat.lobby #chat-list > :first-child { margin-top: auto; } /* newest message next to the input */
+body.lobby-chat .screen { padding-bottom: calc(var(--lobby-list) + 78px + var(--safe-b)); }
+
+/* ------------------------------------------------------------ pause overlay */
+#pause-ov { position: fixed; inset: 0; z-index: 18; background: #0008; display: flex; align-items: center; justify-content: center; pointer-events: none; animation: tin .2s ease-out; }
+#pause-ov .pause-box { pointer-events: auto; text-align: center; padding: 18px 28px; border: 1px solid var(--edge); border-radius: 14px; background: #1d150ef0; box-shadow: 0 6px 30px #000c; display: flex; flex-direction: column; gap: 10px; align-items: center; max-width: min(90vw, 460px); }
+#pause-ov .pause-title { font-family: var(--title); color: var(--gold); font-size: 34px; letter-spacing: 3px; }
+#pause-ov .pause-sub { font-size: 15px; opacity: .9; }
+
 /* ------------------------------------------------------------ tooltip & toasts */
 #tooltip {
   position: fixed; z-index: 40; max-width: 300px; padding: 8px 10px; border-radius: 10px;
@@ -305,11 +343,11 @@ input[type=range] { width: 100%; accent-color: var(--gold); }
 
 /* ------------------------------------------------------------ responsive */
 @media (orientation: portrait) {
-  :root { --btn: 44px; --gap: 4px; }
+  :root { --btn: 44px; --gap: 4px; --mini: 56px; }
   #bottom { flex-wrap: wrap; }
+  #bottom > #chat { --chat-b: calc(100% + 6px); width: min(360px, 75vw); } /* the dock is stacked here */
   #info { order: 1; flex: 1 1 90px; max-width: none; }
   #cmds { order: 2; max-width: 100%; margin-left: auto; }
-  #minimap-wrap { width: 56px; height: 56px; }
   .info-thumb { width: 28px; height: 32px; }
   .info-summary { gap: 3px; padding-left: 3px; padding-right: 3px; }
   .info-chevron { width: 10px; }
@@ -328,8 +366,7 @@ input[type=range] { width: 100%; accent-color: var(--gold); }
   .portrait { width: 56px; height: 56px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  :root { --btn: 44px; --gap: 4px; }
-  #minimap-wrap { width: 64px; height: 64px; }
+  :root { --btn: 44px; --gap: 4px; --mini: 64px; }
   #topbar { height: calc(34px + var(--safe-t)); font-size: 13px; }
   #sidebtns { top: calc(40px + var(--safe-t)); gap: 5px; }
   .side { width: 42px; height: 42px; }
@@ -337,11 +374,14 @@ input[type=range] { width: 100%; accent-color: var(--gold); }
   #info { max-width: 240px; }
   .portrait { width: 52px; height: 52px; }
   #toasts { top: calc(40px + var(--safe-t)); }
+  #bottom > #chat:not(.open) { width: 30vw; } /* stays clear of the pause box */
 }
 @media (min-width: 1100px) and (min-height: 700px) {
-  :root { --btn: 58px; }
-  #minimap-wrap { width: 96px; height: 96px; }
+  :root { --btn: 58px; --mini: 96px; }
 }
+/* a keyboard leaves little height: write over the map */
+@media (max-height: 560px) { #bottom > #chat.open { --chat-b: 8px; } }
+#bottom > #chat.open.kb { --chat-b: 8px; }
 body.panel-collapsed #info, body.panel-collapsed #cmds { display: none; }
 
 /* ------------------------------------------------------------ performance overlay */

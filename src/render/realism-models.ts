@@ -204,13 +204,13 @@ export function realisticDeco(mb: MB, type: string, variant: number): boolean {
   }
   if (type === 'grass' || type === 'flower') {
     // painted grass cards (true colour in the texture, gentle per-variant tint)
-    const tint = ['#eceedc', '#e2e8cf', '#efe8d2', '#dce3c8'][variant % 4];
-    grassTuft(mb, 0.34 + rnd() * 0.12, 0.19 + rnd() * 0.07, tint, type === 'flower' ? 1 : 0, rnd() * 3, 3 + (variant % 2));
+    const tint = ['#d9dbc4', '#ced4b8', '#dbd3bb', '#c8cfb2'][variant % 4];
+    grassTuft(mb, 0.27 + rnd() * 0.1, 0.14 + rnd() * 0.06, tint, type === 'flower' ? 1 : 0, rnd() * 3, 3 + (variant % 2));
     return true;
   }
   if (type === 'drygrass') {
     // Arabia: sun-dried tussocks, a little taller and sparser than meadow grass
-    grassTuft(mb, 0.4 + rnd() * 0.14, 0.22 + rnd() * 0.08, ['#f2eadc', '#e8e0cc', '#f4ecd4', '#e2d8c0'][variant % 4], 2, rnd() * 3, 3 + (variant % 2));
+    grassTuft(mb, 0.3 + rnd() * 0.12, 0.15 + rnd() * 0.07, ['#d6cab0', '#c8bca2', '#dccfb4', '#beb298'][variant % 4], 2, rnd() * 3, 3 + (variant % 2));
     return true;
   }
   if (type === 'scrub') {
@@ -379,10 +379,11 @@ export function detailShip(mb: MB, length: number, width: number) {
 
 export function detailSiege(mb: MB, type: string, variant: string) {
   if (type === 'scorpion' || type === 'heavy_scorpion' || type === 'trebuchet' && variant !== 'packed') return;
-  const r = type === 'bombard_cannon' ? 0.17 : type === 'trebuchet' ? 0.14 : type.includes('ram') ? 0.12 : 0.1;
-  const xs = type === 'bombard_cannon' ? [0] : type === 'trebuchet' ? [-0.45, 0.45] : [-0.28, 0.28];
+  const gun = ({ gatling_gun: [0.19, 0.25], howitzer: [0.25, 0.3] } as Record<string, number[]>)[type];
+  const r = gun ? gun[0] : type === 'field_cannon' ? 0.2 : type === 'bombard_cannon' ? 0.17 : type === 'trebuchet' ? 0.14 : type.includes('ram') ? 0.12 : 0.1;
+  const xs = gun || type === 'bombard_cannon' || type === 'field_cannon' ? [0] : type === 'trebuchet' ? [-0.45, 0.45] : [-0.28, 0.28];
   for (const x of xs) for (const side of [-1, 1]) {
-    const z = (type === 'bombard_cannon' ? 0.27 : type === 'trebuchet' || type.includes('ram') ? 0.33 : 0.29) * side;
+    const z = (gun ? gun[1] + 0.03 : type === 'bombard_cannon' || type === 'field_cannon' ? 0.27 : type === 'trebuchet' || type.includes('ram') ? 0.33 : 0.29) * side;
     for (let spoke = 0; spoke < 8; spoke++) mb.box(r * 1.7, 0.012, 0.017, '#8c775b', x, r, z, { rz: spoke * Math.PI / 4, surface: 'wood' });
     mb.cyl(r * 0.23, r * 0.23, 0.02, 12, '#777b7e', x, r, z + side * 0.012, { rx: Math.PI / 2, surface: 'metal' });
   }

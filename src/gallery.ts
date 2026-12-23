@@ -79,13 +79,47 @@ export function runGallery(which: string) {
     for (const t of Object.keys(BUILDINGS)) {
       x = 0;
       const s = BUILDINGS[t as keyof typeof BUILDINGS].size;
-      for (const age of [1, 2, 3, 4]) { put(`b:${t}:${age}`, x, z, 0); x += s + 1.5; }
+      for (const age of [1, 2, 3, 4, 5, 6]) { put(`b:${t}:${age}`, x, z, 0); x += s + 1.5; }
       put(`found:${s}`, x, z, 0); x += s + 1.5;
       put(`scaffold:${s}:2`, x, z, 0); x += s + 1.5;
       put(`rubble:${s}`, x, z, 0);
       if (t === 'house') for (const v of [1, 2]) { x += s + 1.5; for (const age of [2, 3]) { put(`b:house:${age}:${v}`, x, z, 0); x += s + 1.5; } }
       z += s + 1.5;
     }
+  }
+  if (which.startsWith('ages:')) {
+    // one building type through all six ages, side by side
+    const t = which.split(':')[1] as keyof typeof BUILDINGS;
+    const s = BUILDINGS[t].size;
+    for (let age = 1; age <= 6; age++) put(`b:${t}:${age}`, 0, (6 - age) * (s + 1.6), 0);
+  }
+  if (which.startsWith('styles:')) {
+    // one building type in the four regional styles (western, Nordic, Oriental, East Asian) for one age
+    const [, t, a] = which.split(':') as [string, keyof typeof BUILDINGS, string];
+    if (t in BUILDINGS) {
+      const s = BUILDINGS[t].size;
+      (['w', 'n', 'o', 'e'] as const).forEach((r, i) => put(`b:${t}:${a}:0:${r}`, 0, (3 - i) * (s + 1.6), 0));
+    } else (['w', 'n', 'o', 'e'] as const).forEach((r, i) => put(`u:${t}:idle::${r}`, 0, (3 - i) * 2.4, 0));
+  }
+  if (which === 'renaissance') {
+    // showcase of the fifth age: buildings in a row, then the new war machines
+    let bx = 0;
+    for (const t of ['bank', 'town_center', 'university', 'barracks', 'market', 'house']) { put(`b:${t}:5`, bx, 0, 0); bx += BUILDINGS[t as keyof typeof BUILDINGS].size + 3; }
+    put('b:house:4', bx, 0, 0);
+    put('u:field_cannon:idle:', 0, 8);
+    put('u:field_cannon:atk2:', 2, 8);
+    put('u:frigate:idle:', 6, 8);
+  }
+  if (which.startsWith('industrial')) {
+    // showcase of the sixth age in one regional style (industrial:w, :n, :o, :e): every building, then the new war machines
+    const r = which.split(':')[1] ?? 'w';
+    [['castle', 'factory', 'town_center', 'train_station'], ['bank', 'university', 'monastery', 'market'], ['barracks', 'archery_range', 'stable', 'siege_workshop', 'blacksmith'], ['house', 'house:1', 'house:2', 'mill', 'lumber_camp', 'mining_camp', 'watch_tower'], ['dock']].forEach((row, i) => {
+      let bz = 0;
+      for (const k of row) { const [t, v = '0'] = k.split(':'); const s = BUILDINGS[t as keyof typeof BUILDINGS].size; put(`b:${t}:6:${v}:${r}`, 16 - i * 4.4, bz + s / 2, 0); bz += s + 0.7; }
+    });
+    ['gatling_gun', 'howitzer', 'ironclad_ship', 'steam_ferry'].forEach((t, i) => put(`u:${t}:idle:${t.includes('_ferry') || t.includes('_ship') ? `:${r}` : ''}`, 19.5, i * 2 + 1, 0));
+    ['', 'crew', 'coach', 'goods'].forEach((part, i) => put(`u:train:idle:${part}`, 20 - (i ? 0.35 + i * 0.92 : 0), 10, 0));
+    for (let i = 0; i < 5; i++) put('b:rail_track:6', 20.5 - i, 10, 0);
   }
   if (which === 'misc') {
     for (let v = 0; v < 6; v++) { put(`tree:${v}:`, v * 1.5, 0); put(`tree:${v}:palm`, v * 1.5, 2); }
@@ -95,7 +129,9 @@ export function runGallery(which: string) {
   }
   // animated rigged characters: each row a unit type, each column a clip
   let animate: ((t: number) => void) | null = null;
-  if (which.startsWith('people')) {
+  if (which.startsWith('people') || which.startsWith('troops')) {
+    // troops:<types…> shows each unit type (rows) in the four regional styles w, n, o, e (columns)
+    const troops = which.startsWith('troops');
     const lit = assets ? makeRealismMaterial(assets.model, null, wind) : new THREE.MeshLambertMaterial({ vertexColors: true });
     const basic = new THREE.MeshBasicMaterial();
     const mats = { lit, unlit: basic, add: basic, overlay: basic, ghost: basic } as Record<MatKind, THREE.Material>;
@@ -106,23 +142,24 @@ export function runGallery(which: string) {
     const hClips = [CLIP.IDLE, CLIP.WALK, CLIP.READY, CLIP.SWING, CLIP.THRUST, CLIP.BOW, CLIP.AIM, CLIP.THROW, CLIP.CHOP, CLIP.HOE, CLIP.FORAGE, CLIP.HAMMER, CLIP.PRAY, CLIP.CARRY, CLIP.HEAL, CLIP.DEAD];
     const col = new THREE.Color('#2f6fe4');
     types.forEach((t, row) => {
-      const clips = QUADS.has(t) ? [QCLIP.IDLE, QCLIP.WALK, QCLIP.GALLOP, QCLIP.ATTACK, QCLIP.DEAD] : hClips;
-      clips.forEach((clip, i) => focuses.set(`${t}: clip ${clip}`, [i * 1.3 + (realistic ? 6 : 0), row * (only.length ? 2.5 : 1.5) + (realistic ? 6 : 0)]));
+      const clips = troops ? [0, 1, 2, 3] : QUADS.has(t) ? [QCLIP.IDLE, QCLIP.WALK, QCLIP.GALLOP, QCLIP.ATTACK, QCLIP.DEAD] : hClips;
+      clips.forEach((clip, i) => focuses.set(troops ? `${t}: ${'wnoe'[i]}` : `${t}: clip ${clip}`, [i * 1.3 + (realistic ? 6 : 0), row * (only.length ? 2.5 : 1.5) + (realistic ? 6 : 0)]));
     });
     animate = (time: number) => {
       B.begin();
       types.forEach((t, row) => {
         const quad = QUADS.has(t), mounted = MOUNTED.has(t);
-        const clips = quad ? [QCLIP.IDLE, QCLIP.WALK, QCLIP.GALLOP, QCLIP.ATTACK, QCLIP.DEAD] : hClips;
+        const clips = troops ? [CLIP.IDLE, CLIP.IDLE, CLIP.IDLE, CLIP.IDLE] : quad ? [QCLIP.IDLE, QCLIP.WALK, QCLIP.GALLOP, QCLIP.ATTACK, QCLIP.DEAD] : hClips;
         clips.forEach((c, i) => {
           const cyclic = quad ? c !== QCLIP.ATTACK : ![CLIP.SWING, CLIP.THRUST, CLIP.BOW, CLIP.AIM, CLIP.THROW].includes(c as never);
           const ph = cyclic ? time * (c === CLIP.IDLE ? 0.25 : 1) : (time * 0.8) % 1.3 / 1.3;
-          const key = t === 'villager' ? `r:villager:${villagerVariant}` : `r:${t}:`;
+          const reg = troops ? `:${'wnoe'[i]}` : '';
+          const key = (t === 'villager' ? `r:villager:${villagerVariant}` : `r:${t}:`) + reg;
           const show0 = t === 'villager' ? (c === CLIP.HOE ? TAG.HOE : c === CLIP.HAMMER ? TAG.HAMMER : c === CLIP.FORAGE ? TAG.BASKET : TAG.AXE) : 0;
           const show1 = t === 'villager' && c === CLIP.CARRY ? TAG.C_WOOD : 0;
           const roll = c === (quad ? QCLIP.DEAD : CLIP.DEAD) ? 1.45 : 0;
           const mclip = mounted ? (c === CLIP.WALK ? QCLIP.GALLOP : QCLIP.IDLE) : 0;
-          B.addRig(key, i * 1.3 + (realistic ? 6 : 0), 0, row * (only.length ? 2.5 : 1.5) + (realistic ? 6 : 0), -0.6, 1, col, null, c, ph, mclip, time * 1.2, show0, show1, roll);
+          B.addRig(key, troops ? 6 - row * 1.6 : i * 1.3 + (realistic ? 6 : 0), 0, troops ? 6 + (3 - i) * 1.0 : row * (only.length ? 2.5 : 1.5) + (realistic ? 6 : 0), -0.6, 1, col, null, c, ph, mclip, time * 1.2, show0, show1, roll);
         });
       });
       B.end();

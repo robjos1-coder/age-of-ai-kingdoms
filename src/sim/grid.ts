@@ -23,6 +23,9 @@ export class Grid {
   /** Land connectivity region labels (recomputed lazily). */
   region: Int32Array;
   regionDirty = true;
+  /** Water connectivity region labels (deep water and shallows; terrain never changes after map generation). */
+  wregion: Int32Array;
+  wregionDirty = true;
 
   constructor(size: number) {
     this.size = size;
@@ -34,6 +37,7 @@ export class Grid {
     this.wblock = new Uint8Array(n);
     this.gateOwner = new Int8Array(n);
     this.region = new Int32Array(n);
+    this.wregion = new Int32Array(n);
   }
 
   inb(x: number, y: number) {
@@ -102,6 +106,48 @@ export class Grid {
     }
     this.regionDirty = false;
   }
+
+  /** Water bodies (deep water + shallows) for "is this fish in my lake?" checks. */
+  computeWaterRegions() {
+    const s = this.size, n = s * s;
+    const wet = (i: number) => this.terrain[i] === T_WATER || this.terrain[i] === T_SHALLOW;
+    this.wregion.fill(-1);
+    let label = 0;
+    const stack: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (this.wregion[i] !== -1 || !wet(i)) continue;
+      this.wregion[i] = label;
+      stack.push(i);
+      while (stack.length) {
+        const c = stack.pop()!;
+        const cx = c % s, cy = (c / s) | 0;
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + DX4[d], ny = cy + DY4[d];
+          if (nx < 0 || ny < 0 || nx >= s || ny >= s) continue;
+          const ni = ny * s + nx;
+          if (this.wregion[ni] !== -1 || !wet(ni)) continue;
+          this.wregion[ni] = label;
+          stack.push(ni);
+        }
+      }
+      label++;
+    }
+    this.wregionDirty = false;
+  }
+
+  /** Land region label of a world position (-1 for water). */
+  landRegionAt(x: number, y: number) {
+    if (this.regionDirty) this.computeRegions();
+    const tx = Math.floor(x), ty = Math.floor(y);
+    return this.inb(tx, ty) ? this.region[ty * this.size + tx] : -1;
+  }
+
+  /** Water region label of a world position (-1 for land). */
+  waterRegionAt(x: number, y: number) {
+    if (this.wregionDirty) this.computeWaterRegions();
+    const tx = Math.floor(x), ty = Math.floor(y);
+    return this.inb(tx, ty) ? this.wregion[ty * this.size + tx] : -1;
+  }
 }
 
 const DX4 = [1, -1, 0, 0];
@@ -146,11 +192,13 @@ function ensure(n: number) {
 export interface PathResult {
   pts: number[]; // x,y pairs (tile centres / exact end)
   reached: boolean;
+  cost: number; // tiles looked at
 }
 
 /**
  * A* on the tile grid. Returns waypoints (tile centres) from start to the goal (or the closest
  * reachable tile if the goal is unreachable). The start tile is never checked for passability.
+ * `cost` (at least 0.7 per tile, below 1: track is there already, Infinity: closed) replaces the usual rules, and turns then cost a little: for railways.
  */
 export function findPath(
   g: Grid,
@@ -159,6 +207,7 @@ export function findPath(
   naval: boolean,
   allied: ((o: number) => boolean) | undefined,
   maxNodes = 9000,
+  cost?: (i: number) => number,
 ): PathResult {
   const s = g.size;
   ensure(s * s);
@@ -167,7 +216,6 @@ export function findPath(
   const stx = Math.max(0, Math.min(s - 1, Math.floor(sx)));
   const sty = Math.max(0, Math.min(s - 1, Math.floor(sy)));
   const start = sty * s + stx;
-  const gcx = (goal.x0 + goal.x1) / 2, gcy = (goal.y0 + goal.y1) / 2;
 
   let heapLen = 0;
   const push = (node: number, f: number) => {
@@ -200,7 +248,27 @@ export function findPath(
     }
     return top;
   };
-  const ok = (i: number) => (naval ? g.waterOk(i) : g.landOk(i, allied));
+  const ok = (i: number) => (cost ? cost(i) < Infinity : naval ? g.waterOk(i) : g.landOk(i, allied));
+
+  // Paths end on tile centres. A goal between them (almost every click on the ground) or under a building may
+  // have no centre in range: aim for the closest free tile, instead of scanning thousands of tiles for nothing.
+  let range = goal.range, inTile = false;
+  {
+    let near = Infinity;
+    const bx0 = Math.floor(goal.x0), by0 = Math.floor(goal.y0), bx1 = Math.floor(goal.x1), by1 = Math.floor(goal.y1);
+    const free = (x: number, y: number) => g.inb(x, y) && (y * s + x === start || ok(y * s + x));
+    for (let r = 0; r <= 24 && near > Math.max(range, r - 1); r++) {
+      for (let y = by0 - r; y <= by1 + r; y++) {
+        // only the ring's perimeter: whole rows at the top and bottom, two tiles on the rows between
+        const step = r === 0 || y === by0 - r || y === by1 + r ? 1 : bx1 - bx0 + 2 * r;
+        for (let x = bx0 - r; x <= bx1 + r; x += step) if (free(x, y)) near = Math.min(near, rectDist(x + 0.5, y + 0.5, goal));
+      }
+    }
+    if (near > range && near < Infinity) {
+      range = near;
+      inTile = goal.x1 - goal.x0 < 0.01 && free(bx0, by0); // a spot on a free tile: that tile is the goal
+    }
+  }
 
   stamp[start] = gen;
   gScore[start] = 0;
@@ -217,7 +285,7 @@ export function findPath(
     closed[cur] = gen;
     const cx = cur % s, cy = (cur / s) | 0;
     const hd = rectDist(cx + 0.5, cy + 0.5, goal);
-    if (hd <= goal.range) { found = cur; break; }
+    if (hd <= range) { found = cur; break; }
     if (hd < bestH || (hd === bestH && gScore[cur] < gScore[best])) { bestH = hd; best = cur; }
     if (++expanded > maxNodes) break;
     const gc = gScore[cur];
@@ -227,20 +295,26 @@ export function findPath(
       const ni = ny * s + nx;
       if (closed[ni] === gen) continue;
       if (!ok(ni)) continue;
-      if (d >= 4 && cur !== start) {
+      if (d >= 4 && cur !== start && !(cost && cost(cur) < 1 && cost(ni) < 1)) {
         // no corner cutting (except when leaving the start tile, so units can't get trapped in pockets)
         if (!ok(cy * s + nx) || !ok(ny * s + cx)) continue;
       }
-      const ng = gc + COST8[d];
+      let ng = gc + COST8[d];
+      if (cost) {
+        const from = came[cur];
+        ng = gc + COST8[d] * cost(ni) + (from >= 0 && cur - from !== ni - cur ? 0.3 : 0);
+      }
       if (stamp[ni] === gen && ng >= gScore[ni]) continue;
       stamp[ni] = gen;
       gScore[ni] = ng;
       came[ni] = cur;
-      const hx = Math.abs(nx + 0.5 - gcx), hy = Math.abs(ny + 0.5 - gcy);
-      // octile to centre, minus rect radius-ish; keep admissible-ish by using rectDist
-      const hh = Math.max(rectDist(nx + 0.5, ny + 0.5, goal) - goal.range, 0);
-      void hx; void hy;
-      push(ni, ng + hh * 1.001);
+      // distance in 8-way steps (the straight line underestimates it and searches far more tiles); 5 % greedy:
+      // less than half the work, paths stay within 3 % of the shortest
+      const px = nx + 0.5, py = ny + 0.5;
+      const hx = px < goal.x0 ? goal.x0 - px : px > goal.x1 ? px - goal.x1 : 0;
+      const hy = py < goal.y0 ? goal.y0 - py : py > goal.y1 ? py - goal.y1 : 0;
+      const hh = Math.max(Math.max(hx, hy) + Math.min(hx, hy) * (Math.SQRT2 - 1) - range * 1.0824, 0);
+      push(ni, ng + hh * (cost ? 0.7 : 1.05));
     }
   }
   const end = found >= 0 ? found : best;
@@ -257,7 +331,7 @@ export function findPath(
     const t = tiles[i];
     pts.push((t % s) + 0.5, ((t / s) | 0) + 0.5);
   }
-  return { pts, reached: found >= 0 };
+  return { pts, reached: found >= 0 && (range === goal.range || inTile), cost: expanded };
 }
 
 /** Is a straight segment walkable (samples along the line with a small lateral margin)? */

@@ -7,17 +7,33 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "check:graphics": "node --import tsx scripts/graphicscheck.ts",
     "check:viewport": "node --import tsx scripts/viewportcheck.ts",
     "check:interaction": "node --import tsx scripts/interactioncheck.ts",
-    "check:helpers": "node --import tsx scripts/helpercheck.ts"
+    "check:helpers": "node --import tsx scripts/helpercheck.ts",
+    "check:perf": "node --import tsx scripts/perfcheck.ts",
+    "check:wishes": "node --import tsx scripts/wishcheck.ts",
+    "check:cheats": "node --import tsx scripts/cheatcheck.ts",
+    "check:weather": "node --import tsx scripts/weathercheck.ts",
+    "check:trade": "node --import tsx scripts/tradecheck.ts",
+    "check:ai": "node --import tsx scripts/aicheck.ts",
+    "host": "node --import tsx server/server.ts",
+    "check:devices": "node --import tsx scripts/devicecheck.mjs",
+    "check:tradedevices": "node --import tsx scripts/tradedevices.mjs",
+    "check:minedevices": "node --import tsx scripts/minedevices.mjs",
+    "check:lobby": "node --import tsx scripts/lobbychatcheck.mjs",
+    "check:autosave": "node --import tsx scripts/autosavecheck.mjs",
+    "check:android": "node --import tsx scripts/androidcheck.mjs",
+    "check:mp": "node --import tsx scripts/invitetest.ts && node --import tsx scripts/mptest.ts && node --import tsx scripts/crewtest.ts"
   },
   "dependencies": {
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/three": "^0.186.0",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
     "vite": "^8.3.4"

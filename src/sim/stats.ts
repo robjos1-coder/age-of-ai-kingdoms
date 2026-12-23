@@ -19,6 +19,8 @@ export interface UStats {
   heal: number;
   cost: Cost;
   time: number;
+  /** transport capacity */
+  cargo: number;
 }
 
 export interface BStats {
@@ -82,7 +84,7 @@ export function unitStats(p: Player, t: UnitKey): UStats {
   const d = unitDef(t);
   s = {
     hp: d.hp, atk: d.atk, armorM: d.armor[0], armorP: d.armor[1], range: d.range, speed: d.speed,
-    reload: d.reload, los: d.los, bonus: { ...(d.bonus ?? {}) }, heal: d.heal ?? 0, cost: { ...d.cost }, time: d.time,
+    reload: d.reload, los: d.los, bonus: { ...(d.bonus ?? {}) }, heal: d.heal ?? 0, cost: { ...d.cost }, time: d.time, cargo: d.cargo ?? 0,
   };
   let costMul = 1;
   const muls: Mod[] = [];
@@ -98,6 +100,7 @@ export function unitStats(p: Player, t: UnitKey): UStats {
       case 'range': if (s.range > 0) s.range += a; break;
       case 'los': s.los += a; break;
       case 'bldgBonus': s.bonus.building = (s.bonus.building ?? 0) + a; break;
+      case 'cargo': if (s.cargo > 0) s.cargo += a; break;
       default: break;
     }
   }
@@ -120,6 +123,11 @@ export function unitStats(p: Player, t: UnitKey): UStats {
   c.units.set(t, s);
   return s;
 }
+
+/** Industrial Age towers and castles fire cannons instead of arrows. */
+export const hasCannons = (p: Player, t: BuildingKey) => p.age >= 6 && (t === 'watch_tower' || t === 'castle');
+/** A cannonball does this many times the damage of an arrow. */
+export const CANNON_MUL = 2;
 
 export function buildingStats(p: Player, t: BuildingKey): BStats {
   const c = cacheFor(p);
@@ -148,6 +156,7 @@ export function buildingStats(p: Player, t: BuildingKey): BStats {
       default: break;
     }
   }
+  if (hasCannons(p, t)) s.atk *= CANNON_MUL;
   s.hp = Math.round(s.hp);
   if (costMul !== 1) s.cost = scaleCost(s.cost, costMul);
   c.bldgs.set(t, s);

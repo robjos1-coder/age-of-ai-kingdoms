@@ -111,7 +111,7 @@ export function applyModelScans(shader: Shader, atlas: ScanAtlas, wind?: { value
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float aSurface;\nvarying float vSurface;\nvarying vec2 vScanUv;\nuniform float worldTime;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
-      if ((aSurface > 6.5 && aSurface < 7.5) || aSurface > 15.5) {
+      if ((aSurface > 6.5 && aSurface < 7.5) || abs(aSurface - 16.0) < 0.5) {
         float sway = sin(worldTime * 1.35 + position.x * 4.2 + position.z * 3.0);
         transformed.x += sway * min(0.025, max(0.0, position.y) * 0.012);
       }`)
@@ -120,9 +120,11 @@ export function applyModelScans(shader: Shader, atlas: ScanAtlas, wind?: { value
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying float vSurface;\nvarying vec2 vScanUv;\nuniform sampler2D foliageMap;\n' + ATLAS_GLSL)
     .replace('#include <map_fragment>', `
-      bool foliageCard = vSurface > 15.5;
-      vec4 scanAlbedo = scanSample(scanColor, vScanUv, floor(vSurface + 0.5), vec2(4.0));
-      vec3 scanProperties = scanSample(scanArm, vScanUv, floor(vSurface + 0.5), vec2(4.0)).rgb;
+      bool foliageCard = abs(vSurface - 16.0) < 0.5;
+      bool brick = vSurface > 16.5;
+      float scanSlot = brick ? 2.0 : floor(vSurface + 0.5);
+      vec4 scanAlbedo = scanSample(scanColor, vScanUv, scanSlot, vec2(4.0));
+      vec3 scanProperties = scanSample(scanArm, vScanUv, scanSlot, vec2(4.0)).rgb;
       vec4 foliageTexel = texture2D(foliageMap, vScanUv);
       vec2 foliageTexels = vScanUv * vec2(1536.0, 1024.0);
       float foliageLod = log2(max(1.0, max(length(dFdx(foliageTexels)), length(dFdy(foliageTexels)))));
@@ -131,20 +133,34 @@ export function applyModelScans(shader: Shader, atlas: ScanAtlas, wind?: { value
         scanAlbedo = vec4(foliageTexel.rgb * 1.12, 1.0);
         scanProperties = vec3(1.0, 1.05, 0.0);
       }
+      // the plaster scan is green with moss: use its relief only, the wall keeps its own colour
+      if (abs(vSurface - 2.0) < 0.5) scanAlbedo.rgb = vec3(0.72, 0.68, 0.6) * (0.45 + 3.2 * dot(scanAlbedo.rgb, vec3(0.333)));
+      // brick: running bond with pale joints and a different firing for every brick; fades to its mean colour far away
+      vec2 course = vScanUv / vec2(0.1, 0.042);
+      vec2 courseW = fwidth(course);
+      if (brick) {
+        course.x += 0.5 * mod(floor(course.y), 2.0);
+        vec2 cell = floor(course), f = abs(fract(course) - 0.5);
+        float sharp = 1.0 - smoothstep(0.25, 0.8, max(courseW.x, courseW.y));
+        float joint = max(smoothstep(0.455 - courseW.x * 0.5, 0.47 + courseW.x * 0.5, f.x), smoothstep(0.4 - courseW.y * 0.5, 0.43 + courseW.y * 0.5, f.y));
+        float fired = 0.72 + 0.5 * fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        scanAlbedo.rgb = mix(vec3(1.0), vec3(fired), sharp) * (0.8 + 0.6 * dot(scanAlbedo.rgb, vec3(0.333)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.46, 0.4), joint * sharp * 0.55 + (1.0 - sharp) * 0.1);
+      }
       diffuseColor.rgb *= scanAlbedo.rgb;
       diffuseColor.rgb *= mix(0.65, 1.0, scanProperties.r);
     `)
     .replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = roughness * scanProperties.g;
       if (abs(vSurface - 9.0) < 0.5) roughnessFactor = clamp(roughnessFactor * 0.55, 0.32, 0.55);
-      if (vSurface > 14.5) roughnessFactor = 0.3;
+      if (abs(vSurface - 15.0) < 0.5) roughnessFactor = 0.3;
       if (abs(vSurface - 13.0) < 0.5) roughnessFactor = 0.66;
     `)
     .replace('#include <metalnessmap_fragment>', `
-      float metalnessFactor = abs(vSurface - 9.0) < 0.5 ? 0.45 : vSurface > 14.5 ? 0.7 : 0.0;
+      float metalnessFactor = abs(vSurface - 9.0) < 0.5 ? 0.45 : abs(vSurface - 15.0) < 0.5 ? 0.7 : 0.0;
     `)
     .replace('#include <normal_fragment_maps>', `
-      vec3 mapN = scanSample(scanNormal, vScanUv, floor(vSurface + 0.5), vec2(4.0)).xyz * 2.0 - 1.0;
+      vec3 mapN = scanSample(scanNormal, vScanUv, scanSlot, vec2(4.0)).xyz * 2.0 - 1.0;
       mapN.xy *= normalScale;
       if (foliageCard) mapN = vec3(0.0, 0.0, 1.0);
       normal = normalize(tbn * mapN);
@@ -155,13 +171,14 @@ export function makeRealismMaterial(atlas: ScanAtlas, fog: FogUniforms | null, w
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas.color, normalMap: atlas.normal, roughness: 0.95, metalness: 0, normalScale: new THREE.Vector2(0.65, 0.65) });
   material.onBeforeCompile = (shader) => {
     applyModelScans(shader, atlas, wind);
-    if (fog) applyFogToShader(shader, fog);
+    if (fog) applyFogToShader(shader, fog, 'model');
   };
-  material.customProgramCacheKey = () => `realism-model-v2-${!!fog}`;
+  material.customProgramCacheKey = () => `realism-model-v3-${!!fog}`;
   return material;
 }
 
-/** 1 on high quality: blend a rotated, larger-scale second sample into the ground to hide texture tiling. */
+/** 1 on high quality: blend a rotated, larger-scale second sample into the ground to hide texture tiling.
+ *  -1 on low: colour only, a third of the texture reads. */
 export const groundDetail = { value: 1 };
 
 /** arid: Arabia-style sun-baked ground (khaki, desaturated grass, warmer dirt). */
@@ -214,6 +231,11 @@ export function makeGroundMaterial(atlas: ScanAtlas, mask: THREE.Texture, fog: F
         float totalWeight = dot(weights, vec4(1.0));
         float snow = 1.0 - smoothstep(0.05, 0.4, totalWeight);
         weights /= max(totalWeight, 0.001);
+        // worn earth around buildings (green channel of the fog map), frayed by a little noise
+        float worn = 1.0 - texture2D(fogMap, vGroundPos.xz / worldSize).g;
+        float fray = sin(vGroundPos.x * 5.1 + sin(vGroundPos.z * 3.7) * 1.9) * sin(vGroundPos.z * 4.3 + sin(vGroundPos.x * 2.9) * 1.7);
+        worn = smoothstep(0.25, 0.8, worn + fray * 0.16) * 0.8 * (1.0 - snow);
+        weights = mix(weights, vec4(0.0, 1.0, 0.0, 0.0), worn);
         float slope = 1.0 - abs(normalize(vNormal).y);
         // vNormal is in view space: derive the actual terrain slope from position derivatives.
         vec3 gn = normalize(cross(dFdx(vGroundPos), dFdy(vGroundPos)));
@@ -231,17 +253,20 @@ export function makeGroundMaterial(atlas: ScanAtlas, mask: THREE.Texture, fog: F
         float macro = sin(vGroundPos.x * 0.23 + sin(vGroundPos.z * 0.17)) * sin(vGroundPos.z * 0.29);
         groundAlbedo *= 0.94 + macro * 0.08;
         diffuseColor.rgb *= groundAlbedo;
-        vec3 groundProperties = groundScan(scanArm, terrainUv, weights, snow, rock);
+        vec3 groundProperties = vec3(0.9, 0.95, 0.0);
+        if (groundDetail > -0.5) groundProperties = groundScan(scanArm, terrainUv, weights, snow, rock);
         diffuseColor.rgb *= mix(0.7, 1.0, groundProperties.r);
       `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.68, groundProperties.g);')
       .replace('#include <normal_fragment_maps>', `
-        vec3 mapN = groundScan(scanNormal, terrainUv, weights, snow, rock) * 2.0 - 1.0;
-        mapN.xy *= normalScale;
-        normal = normalize(tbn * mapN);
+        if (groundDetail > -0.5) {
+          vec3 mapN = groundScan(scanNormal, terrainUv, weights, snow, rock) * 2.0 - 1.0;
+          mapN.xy *= normalScale;
+          normal = normalize(tbn * mapN);
+        }
       `);
-    applyFogToShader(shader, fog);
+    applyFogToShader(shader, fog, 'ground');
   };
-  material.customProgramCacheKey = () => 'realism-ground-v3';
+  material.customProgramCacheKey = () => 'realism-ground-v6';
   return material;
 }
